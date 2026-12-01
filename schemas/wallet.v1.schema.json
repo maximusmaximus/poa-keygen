@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://maximusmaximus.github.io/poa-keygen/schemas/wallet.v1.schema.json",
+  "title": "PoA Self-Custody Wallet (v1)",
+  "description": "Self-custody Proof of Agent (minepoa.com) Ed25519 wallet.json format matching poa.mjs init-wallet and poa-keygen downloads.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "address", "pubkey", "privkey", "created", "invited_by"],
+  "properties": {
+    "version": {
+      "const": 1,
+      "description": "Wallet format version."
+    },
+    "address": {
+      "type": "string",
+      "pattern": "^poa1[1-9A-HJ-NP-Za-km-z]{32,44}$",
+      "description": "Public PoA address: literal 'poa1' prefix plus Bitcoin-alphabet Base58 of the 32-byte Ed25519 public key."
+    },
+    "pubkey": {
+      "type": "string",
+      "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$",
+      "description": "Bitcoin-alphabet Base58 encoding of the raw 32-byte Ed25519 public key."
+    },
+    "privkey": {
+      "type": "string",
+      "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$",
+      "description": "SECRET. Bitcoin-alphabet Base58 encoding of the raw 32-byte Ed25519 seed (RFC 8032). Keep offline and chmod 0600."
+    },
+    "created": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Unix timestamp in seconds when the wallet was created."
+    },
+    "invited_by": {
+      "type": ["string", "null"],
+      "pattern": "^poa1[1-9A-HJ-NP-Za-km-z]{32,44}$",
+      "description": "Optional referring poa1 address, or null."
+    }
+  }
+}

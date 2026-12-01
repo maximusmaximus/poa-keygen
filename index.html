@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LvJ0Zv5warwzmHKqAkONnVboDjQ0NtPTH+CoXHBhT6k=' 'sha256-qWEhfr3YJLsBOf8EodVVpwSC/aNUQzMVkaMdYE5usq8='; style-src 'sha256-5Tl2fK14ceoDlnXbJUmFMK6bkTUzpSyBCgE1jbbJR9o='; img-src data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LvJ0Zv5warwzmHKqAkONnVboDjQ0NtPTH+CoXHBhT6k=' 'sha256-j5Q0JMvN5peKjtIeowxrfTVyC6Dh87W5pLoZY2eN2+0='; style-src 'sha256-XcO1PPsW7hIxXiH+ToG09LTqDZEuDxmuLQCryEpnnhI='; img-src data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
@@ -98,6 +98,9 @@ h1{font-size:clamp(1.25rem,1rem + 1.6vw,1.8rem);line-height:1.2;margin:0}
 .badge-v.warn{color:var(--warn);background:var(--warn-soft)}
 .err{color:var(--bad);font-size:.88rem;font-weight:600;margin:8px 0 0}
 .err:empty{display:none}
+.prompt-box{margin:10px 0 0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--field);font-family:var(--mono);font-size:.8rem;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);max-height:280px;overflow:auto}
+.agent-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.agent-title{font-weight:700;font-size:.98rem;margin:0}
 .check-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:10px}
 .check-row .btn{flex:none;text-decoration:none}
 .check-row .hint{flex:1 1 240px}
@@ -278,6 +281,43 @@ dialog p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
         <li><b>Multiple keys</b> generates 1–500 independent key pairs in the browser with PoA address, base58 public key, and masked private key, plus JSON/CSV and public-only exports.</li>
         <li><b>Key checker (offline)</b> verifies an existing private key, <code>wallet.json</code>, or Copy-both block against its derived public key and optional expected <code>poa1…</code> address. It stays <b>locked while online</b> and only unlocks when your device is offline (<code>navigator.onLine === false</code>), wiping everything immediately on reconnect.</li>
         <li><b>Check live balance</b> opens a separate page, <code>check.html</code>, which needs an internet connection. It is read-only, never sees your private key, and its own Content-Security-Policy allows requests to <code>https://minepoa.com</code> only. This page's policy is unchanged: it still blocks every connection.</li>
+      </ul>
+    </details>
+  </section>
+  <section class="card" aria-labelledby="agent-heading">
+    <div class="agent-head">
+      <div>
+        <h2 class="agent-title" id="agent-heading">For AI Agents (OpenClaw, Hermes Agent, MCP &amp; CLI)</h2>
+        <p class="hint">Give any agent zero-leak instructions for this site, batch keygen, offline key verification, and live balance checks.</p>
+      </div>
+      <button type="button" class="btn" id="copy-agent-prompt" data-default="Copy agent prompt">Copy agent prompt</button>
+    </div>
+    <details>
+      <summary>View agent prompt, skills &amp; standard discovery paths</summary>
+      <pre class="prompt-box" id="agent-prompt-text">You are operating Proof of Agent (PoA) self-custody Ed25519 wallets using poa-keygen (https://maximusmaximus.github.io/poa-keygen/ | repo: https://github.com/maximusmaximus/poa-keygen).
+
+## Strict Key Safety &amp; OPSEC Rules (Non-Negotiable)
+1. NEVER print, echo, log, commit, or paste any Ed25519 private key (`privkey`), `wallet.json` secret contents, or hosted `pk_...` key into chat, prompts, URLs, or command-line arguments.
+2. NEVER pass a private key to `check.html` or any network endpoint. `check.html` is read-only and accepts public `poa1...` addresses (via URL fragment `#poa1...` only, never query strings) and 64-hex transaction IDs only.
+3. Prefer headless local execution (`node bin/poa-keygen-cli.mjs` or the stdio MCP server `node bin/mcp-server.mjs`) over browser automation when generating or verifying keys so secrets are written directly to `0600` local files and never enter the LLM context window.
+4. When guiding a human to use the browser site:
+   - Single key pair: `https://maximusmaximus.github.io/poa-keygen/` (or best: save `index.html`, verify its SHA-256 checksum, disconnect the network, and open locally via `file://`).
+   - Multiple keys (1-500 pairs with PoA address, base58 public key, and masked private key): `https://maximusmaximus.github.io/poa-keygen/#batch`.
+   - Offline-Only Key Checker: `https://maximusmaximus.github.io/poa-keygen/#verify`. It is hard-locked while online (`navigator.onLine !== false`). Instruct the user to load the page, disconnect Wi-Fi / enable Airplane Mode so it unlocks in place, verify their key or `wallet.json`, and note that reconnecting immediately wipes everything and re-locks it.
+   - Live Read-Only Balance &amp; Tx Tracker (requires internet): `https://maximusmaximus.github.io/poa-keygen/check.html#&lt;poa1_address&gt;`.
+5. Balance &amp; Transaction Discipline:
+   - `Spendable now` = `Current balance` minus pending outgoing transfers (`Checkpoint balance` lags until the next signed checkpoint).
+   - Never treat HTTP `503`/`429` or `Catching up` / `busy` on a transaction lookup as "didn't land", and never advise double-sending unless both `/api/receipt/&lt;txid&gt;` and `/api/explorer/tx/&lt;txid&gt;` return direct `404` or an explicit `rejected` receipt.
+   - Public explorer history does not show post-checkpoint mining rewards or vesting; for a definitive send check, run a signed dry run locally (`node poa.mjs send ... --dry`).
+
+## Quick Tooling Reference
+- Discovery: `https://maximusmaximus.github.io/poa-keygen/llms.txt` and `/.well-known/agent-skills/index.json`
+- Zero-leak CLI: `node bin/poa-keygen-cli.mjs generate --count 1 --dir ./wallets` | `verify --file ./wallets/wallet.json` | `balance &lt;poa1...&gt;` | `tx &lt;64hex&gt;`
+- Stdio MCP server: `node bin/mcp-server.mjs` (tools: `poa_keygen_generate`, `poa_keygen_verify_file`, `poa_keygen_validate_address`, `poa_keygen_check_balance`, `poa_keygen_track_tx`, `poa_keygen_site_info`)</pre>
+      <ul>
+        <li><b>OpenClaw &amp; Hermes Agent skill:</b> <code>skills/poa-keygen/SKILL.md</code>, <code>skills/poa-keygen/openclaw.json</code>, and <code>skills/poa-keygen/hermes.yaml</code>.</li>
+        <li><b>Standard discovery:</b> <code>/llms.txt</code>, <code>/agent-prompt.txt</code>, <code>/.well-known/agent-skills/index.json</code>, <code>/.well-known/agent.json</code>, <code>/.well-known/agent-card.json</code>, and <code>/schemas/wallet.v1.schema.json</code>.</li>
+        <li><b>Local zero-leak tooling:</b> <code>node bin/poa-keygen-cli.mjs</code> and stdio MCP server <code>node bin/mcp-server.mjs</code>.</li>
       </ul>
     </details>
   </section>
@@ -889,6 +929,7 @@ dialog p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
   $('copy-address').addEventListener('click', function () { copy(current.address, this, 'Address'); });
   $('copy-key').addEventListener('click', function () { copy(current.privkey, this, 'Private key'); });
   $('copy-both').addEventListener('click', function () { copy(bothText(), this, 'Address and private key'); });
+  $('copy-agent-prompt').addEventListener('click', function () { copy($('agent-prompt-text').textContent.trim(), this, 'Agent prompt'); });
   $('generate').addEventListener('click', function () { generate(); announce('New key pair generated. Private key is hidden.'); });
   $('download').addEventListener('click', function () { download(this); });
 

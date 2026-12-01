@@ -1,0 +1,38 @@
+{
+  "schema": "openclaw.skill.v1",
+  "name": "poa-keygen",
+  "version": "1.1.0",
+  "description": "Offline Proof of Agent (PoA) Ed25519 single/batch key generator, offline-only key checker, and read-only live balance & tx tracker.",
+  "homepage": "https://maximusmaximus.github.io/poa-keygen/",
+  "repository": "https://github.com/maximusmaximus/poa-keygen",
+  "skillFile": "SKILL.md",
+  "agentPrompt": "../../agent-prompt.txt",
+  "requires": {
+    "bins": ["node"]
+  },
+  "cli": {
+    "command": "node",
+    "entrypoint": "../../bin/poa-keygen-cli.mjs",
+    "subcommands": ["generate", "verify", "validate", "balance", "tx", "checksums", "prompt"]
+  },
+  "mcp": {
+    "transport": "stdio",
+    "protocolVersion": "2025-11-25",
+    "command": "node",
+    "args": ["../../bin/mcp-server.mjs"],
+    "tools": [
+      "poa_keygen_generate",
+      "poa_keygen_verify_file",
+      "poa_keygen_validate_address",
+      "poa_keygen_check_balance",
+      "poa_keygen_track_tx",
+      "poa_keygen_site_info"
+    ]
+  },
+  "opsec": {
+    "neverEchoPrivkey": true,
+    "neverAcceptPrivkeyOnArgv": true,
+    "secretFileMode": "0600",
+    "offlineKeyCheckerRequiresDisconnected": true
+  }
+}

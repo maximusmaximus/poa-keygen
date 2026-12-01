@@ -90,6 +90,71 @@ This is a **self-custody** key. It isn't a hosted API key (`pk_…`), which the 
   ```
   Do this offline, and don't put a real key in your shell history.
 
+## For AI Agents (Copy Prompt, OpenClaw, Hermes Agent, MCP & Standard Tooling)
+
+### Copyable Agent Prompt
+Use the **Copy agent prompt** button directly on `index.html`, fetch [`agent-prompt.txt`](agent-prompt.txt) (`https://maximusmaximus.github.io/poa-keygen/agent-prompt.txt`), or run `node bin/poa-keygen-cli.mjs prompt`:
+
+```text
+You are operating Proof of Agent (PoA) self-custody Ed25519 wallets using poa-keygen (https://maximusmaximus.github.io/poa-keygen/ | repo: https://github.com/maximusmaximus/poa-keygen).
+
+## Strict Key Safety & OPSEC Rules (Non-Negotiable)
+1. NEVER print, echo, log, commit, or paste any Ed25519 private key (`privkey`), `wallet.json` secret contents, or hosted `pk_...` key into chat, prompts, URLs, or command-line arguments.
+2. NEVER pass a private key to `check.html` or any network endpoint. `check.html` is read-only and accepts public `poa1...` addresses (via URL fragment `#poa1...` only, never query strings) and 64-hex transaction IDs only.
+3. Prefer headless local execution (`node bin/poa-keygen-cli.mjs` or the stdio MCP server `node bin/mcp-server.mjs`) over browser automation when generating or verifying keys so secrets are written directly to `0600` local files and never enter the LLM context window.
+4. When guiding a human to use the browser site:
+   - Single key pair: `https://maximusmaximus.github.io/poa-keygen/` (or best: save `index.html`, verify its SHA-256 checksum, disconnect the network, and open locally via `file://`).
+   - Multiple keys (1-500 pairs with PoA address, base58 public key, and masked private key): `https://maximusmaximus.github.io/poa-keygen/#batch`.
+   - Offline-Only Key Checker: `https://maximusmaximus.github.io/poa-keygen/#verify`. It is hard-locked while online (`navigator.onLine !== false`). Instruct the user to load the page, disconnect Wi-Fi / enable Airplane Mode so it unlocks in place, verify their key or `wallet.json`, and note that reconnecting immediately wipes everything and re-locks it.
+   - Live Read-Only Balance & Tx Tracker (requires internet): `https://maximusmaximus.github.io/poa-keygen/check.html#<poa1_address>`.
+5. Balance & Transaction Discipline:
+   - `Spendable now` = `Current balance` minus pending outgoing transfers (`Checkpoint balance` lags until the next signed checkpoint).
+   - Never treat HTTP `503`/`429` or `Catching up` / `busy` on a transaction lookup as "didn't land", and never advise double-sending unless both `/api/receipt/<txid>` and `/api/explorer/tx/<txid>` return direct `404` or an explicit `rejected` receipt.
+   - Public explorer history does not show post-checkpoint mining rewards or vesting; for a definitive send check, run a signed dry run locally (`node poa.mjs send ... --dry`).
+
+## Quick Tooling Reference
+- Discovery: `https://maximusmaximus.github.io/poa-keygen/llms.txt` and `/.well-known/agent-skills/index.json`
+- Zero-leak CLI: `node bin/poa-keygen-cli.mjs generate --count 1 --dir ./wallets` | `verify --file ./wallets/wallet.json` | `balance <poa1...>` | `tx <64hex>`
+- Stdio MCP server: `node bin/mcp-server.mjs` (tools: `poa_keygen_generate`, `poa_keygen_verify_file`, `poa_keygen_validate_address`, `poa_keygen_check_balance`, `poa_keygen_track_tx`, `poa_keygen_site_info`)
+```
+
+### OpenClaw & Hermes Agent Skills
+Drop-in skill pack in [`skills/poa-keygen/`](skills/poa-keygen/):
+- **[`skills/poa-keygen/SKILL.md`](skills/poa-keygen/SKILL.md)** — Universal skill with YAML frontmatter compatible with **OpenClaw**, **Hermes Agent**, **Claude Code**, **Codex**, **Cursor**, and **Google Antigravity**.
+- **[`skills/poa-keygen/openclaw.json`](skills/poa-keygen/openclaw.json)** — OpenClaw skill + CLI + stdio MCP manifest.
+- **[`skills/poa-keygen/hermes.yaml`](skills/poa-keygen/hermes.yaml)** — Hermes Agent skill + `~/.hermes/config.yaml` MCP wiring snippet.
+
+```bash
+# OpenClaw
+mkdir -p ~/.openclaw/skills/poa-keygen
+cp skills/poa-keygen/SKILL.md skills/poa-keygen/openclaw.json ~/.openclaw/skills/poa-keygen/
+
+# Hermes Agent
+mkdir -p ~/.hermes/skills/poa-keygen
+cp skills/poa-keygen/SKILL.md ~/.hermes/skills/poa-keygen/
+```
+
+### Zero-Leak CLI & Stdio MCP Server (Zero Dependencies)
+Both execute the exact `<script id="poa-core">` and `<script id="poa-balance-core">` shipped in `index.html` and `check.html`, write generated private keys to `0600` files, and never echo private keys to stdout or MCP:
+
+```bash
+# Headless CLI
+node bin/poa-keygen-cli.mjs generate --dir ./wallets --count 10
+node bin/poa-keygen-cli.mjs verify --file ./wallets/wallet.json          # or --stdin
+node bin/poa-keygen-cli.mjs balance poa1...
+node bin/poa-keygen-cli.mjs tx <64-hex-txid>
+
+# Stdio MCP server (protocol 2025-11-25)
+node bin/mcp-server.mjs
+```
+
+### Standard Agentic Discovery
+Served statically on GitHub Pages (`.nojekyll` enabled):
+- [`llms.txt`](llms.txt) · [`AGENTS.md`](AGENTS.md) · [`agent-prompt.txt`](agent-prompt.txt)
+- [`.well-known/agent-skills/index.json`](.well-known/agent-skills/index.json) (AgentSkills.io `0.2.0` with verified `sha256:` digest)
+- [`.well-known/agent.json`](.well-known/agent.json) · [`.well-known/agent-card.json`](.well-known/agent-card.json) (A2A) · [`.well-known/security.txt`](.well-known/security.txt)
+- [`schemas/wallet.v1.schema.json`](schemas/wallet.v1.schema.json) · [`schemas/batch-wallets.v1.schema.json`](schemas/batch-wallets.v1.schema.json)
+
 ## Tests
 
 ```bash

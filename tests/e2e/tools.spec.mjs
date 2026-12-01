@@ -188,4 +188,24 @@ test.describe('smoke: batch keygen and offline-only key checker', () => {
       server.close();
     }
   });
+
+  test('copy agent prompt button copies canonical agent-prompt.txt offline', async ({ page, context, browserName }) => {
+    if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const extra = trackRequests(context);
+    const errors = await instrument(page);
+    await openPage(page);
+
+    const btn = page.getByRole('button', { name: 'Copy agent prompt' });
+    const box = await btn.boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(44);
+
+    await btn.click();
+    await expect(page.getByRole('button', { name: '✓ Copied' })).toBeVisible();
+    const expected = fs.readFileSync(path.join(ROOT, 'agent-prompt.txt'), 'utf8').replace(/\r\n/g, '\n').trim();
+    if (browserName === 'chromium') {
+      const got = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n').trim();
+      expect(got).toBe(expected);
+    }
+    await assertClean(page, errors, extra);
+  });
 });

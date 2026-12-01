@@ -1,0 +1,5 @@
+Contact: https://github.com/maximusmaximus/poa-keygen/security/advisories/new
+Policy: https://maximusmaximus.github.io/poa-keygen/SECURITY.md
+Canonical: https://maximusmaximus.github.io/poa-keygen/.well-known/security.txt
+Preferred-Languages: en
+Expires: 2027-12-01T00:00:00.000Z

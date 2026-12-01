@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://maximusmaximus.github.io/poa-keygen/schemas/batch-wallets.v1.schema.json",
+  "title": "PoA Batch Wallets Export (v1)",
+  "description": "Array of 1 to 500 PoA wallet.json v1 objects exported by poa-keygen batch generator or CLI.",
+  "type": "array",
+  "minItems": 1,
+  "maxItems": 500,
+  "items": {
+    "$ref": "./wallet.v1.schema.json"
+  }
+}
