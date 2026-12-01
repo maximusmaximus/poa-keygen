@@ -14,11 +14,13 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const INDEX = path.join(root, 'index.html');
 export const CHECK = path.join(root, 'check.html');
 export const MINEPOA = 'https://minepoa.com';
-const h = s => `'sha256-${crypto.createHash('sha256').update(s, 'utf8').digest('base64')}'`;
+const norm = s => s.replace(/\r\n?/g, '\n');
+const h = s => `'sha256-${crypto.createHash('sha256').update(norm(s), 'utf8').digest('base64')}'`;
 
 export function expectedPolicy(html, { connect = "'none'" } = {}) {
-  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(m => h(m[1]));
-  const styles = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map(m => h(m[1]));
+  const src = norm(html);
+  const scripts = [...src.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(m => h(m[1]));
+  const styles = [...src.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map(m => h(m[1]));
   return [
     "default-src 'none'",
     `script-src ${scripts.join(' ')}`,
@@ -52,7 +54,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       if (currentPolicy(html) !== want) { console.error(`${name}: CSP meta is stale: run \`node scripts/csp.mjs\``); stale = true; }
       else console.log(`${name}: CSP meta is up to date`);
     } else {
-      fs.writeFileSync(p.file, html.replace(META, `$1${want}$3`));
+      fs.writeFileSync(p.file, norm(html).replace(META, `$1${want}$3`), 'utf8');
       console.log(`${name}: ${want}`);
     }
   }

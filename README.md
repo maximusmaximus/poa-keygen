@@ -74,7 +74,7 @@ This is a **self-custody** key. It isn't a hosted API key (`pk_…`), which the 
 - Read `index.html`. It's one file. Search it for `http`: apart from the `http-equiv` attribute, the hits are the SVG namespace inside the `data:` favicon and the hosted checker link that a saved copy opens when you press **Check live balance**. Nothing is loaded from a URL.
 - Open DevTools → Network, generate a few pairs, and confirm there are 0 requests.
 - Run `node scripts/csp.mjs --check` to recompute the CSP hashes from the file.
-- Compare `sha256sum index.html` with the checksum printed by the CI run for the commit you downloaded.
+- Compare `sha256sum index.html check.html` with the checksums printed by CI or attached to a tagged GitHub Release. See [`SECURITY.md`](SECURITY.md) for the full threat model.
 - Check a pair with the official client (Node ≥ 18):
   ```js
   // node --input-type=module, with poa.mjs from https://minepoa.com/client/poa.mjs in the folder
@@ -102,7 +102,7 @@ npm test            # unit + e2e
 - base58 against standard vectors, plus round-trips with leading zero bytes
 - **Known-answer test**: 12 throwaway wallets made by the official `poa.mjs init-wallet` (`tests/vectors/official-client.json`; never registered or funded) must give the same address and pubkey from their privkey. A signature made with each key must also verify against its address.
 - 500 random seeds compared with Node/OpenSSL ed25519 using the official encoding
-- **Live cross-check**: downloads the current `minepoa.com/client/poa.mjs` and checks 25 of its `genKeypair()` outputs. This is skipped if the site is unreachable, or you can point it at a local copy with `POA_OFFICIAL_CLIENT=path`.
+- **Live cross-check**: extracts the pure base58 + ed25519 section from `minepoa.com/client/poa.mjs` into a sandboxed VM and checks 25 of its `genKeypair()` outputs. Set `POA_LIVE=0` (or `POA_SKIP_LIVE=1`) to skip live network checks, or point at a local copy with `POA_OFFICIAL_CLIENT=path`.
 - The CSP meta is current, with no unsafe sources, external URLs, network or storage APIs, or `console`.
 - `check.html`: its CSP allows `https://minepoa.com` only, it makes `GET` requests only, and it never handles keys. The balance derivation (`<script id="poa-balance-core">`) is checked for a lagging checkpoint, outgoing transfers after the checkpoint, pending incoming and outgoing, checkpoint-covered transfers not being double counted, "not in segments" fallback, self-transfers, private-key detection, request caching, and the busy, offline and invalid errors. A live read-only cross-check against minepoa.com runs too; set `POA_LIVE=0` to skip it.
 

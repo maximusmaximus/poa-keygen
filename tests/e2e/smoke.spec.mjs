@@ -81,15 +81,16 @@ test.describe('smoke', () => {
       await btn.click();
       await expect(page.getByRole('button', { name: '✓ Copied' })).toBeVisible();
       await expect(page.locator('#live')).toContainText('copied');
-      if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(want);
-      expect(await pasted()).toBe(want);
+      if (browserName === 'chromium') expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n')).toBe(want);
+      expect((await pasted()).replace(/\r\n/g, '\n')).toBe(want);
       await expect(page.getByRole('button', { name, exact: true })).toBeVisible({ timeout: 4000 });
     }
     await expect(page.getByTestId('privkey').locator('[aria-hidden="true"]')).toHaveText(SHAPES);
     await assertClean(page, errors, extra);
   });
 
-  test('clipboard fallback: no Clipboard API -> execCommand; both blocked -> manual dialog', async ({ page }) => {
+  test('clipboard fallback: no Clipboard API -> execCommand; both blocked -> manual dialog auto-hides', async ({ page }) => {
+    await page.clock.install();
     await page.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, get: () => undefined }); });
     await openPage(page);
     const addr = (await page.getByTestId('address').textContent()).trim();
@@ -103,7 +104,7 @@ test.describe('smoke', () => {
     const text = await dlg.locator('textarea').inputValue();
     expect(text.split('\n')[0]).toBe(`PoA address: ${addr}`);
     expect(text.split('\n')[1]).toMatch(/^PoA private key: [1-9A-HJ-NP-Za-km-z]{32,44}$/);
-    await dlg.getByRole('button', { name: 'Close' }).click();
+    await page.clock.runFor(31000);
     await expect(dlg).toBeHidden();
     expect(await page.locator('#manual-text').inputValue()).toBe('');
   });

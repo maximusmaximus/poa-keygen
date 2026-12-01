@@ -1,10 +1,10 @@
 {
   "name": "poa-keygen",
   "version": "1.0.0",
-  "description": "Offline Proof of Agent (PoA) ed25519 key pair generator: one static HTML file, no network.",
+  "description": "Offline Proof of Agent (PoA) ed25519 key pair generator (index.html, zero network) and optional read-only live balance checker (check.html).",
   "scripts": {
     "test": "npm run test:unit && npm run test:e2e",
-    "test:unit": "node scripts/csp.mjs --check && node --test tests/unit/",
+    "test:unit": "node scripts/csp.mjs --check && node --test \"tests/unit/*.test.mjs\"",
     "test:e2e": "playwright test",
     "csp": "node scripts/csp.mjs"
   },

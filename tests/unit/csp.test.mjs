@@ -39,3 +39,9 @@ test('generator links to the checker with the address in the URL fragment only',
   assert.ok(html.includes("'#' + current.address"));
   assert.ok(!/[?&]address=/.test(html), 'address is never put in a query string');
 });
+test('CSP hash calculation normalizes CRLF to LF (matches browser HTML preprocessing)', () => {
+  const crlfIndex = html.replace(/\r?\n/g, '\r\n');
+  const crlfCheck = check.replace(/\r?\n/g, '\r\n');
+  assert.equal(expectedPolicy(crlfIndex), expectedPolicy(html));
+  assert.equal(expectedPolicy(crlfCheck, { connect: MINEPOA }), expectedPolicy(check, { connect: MINEPOA }));
+});
