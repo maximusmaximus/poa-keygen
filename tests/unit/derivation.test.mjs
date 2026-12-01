@@ -88,6 +88,68 @@ test('input validation', () => {
   assert.throws(() => K.pubOfAddr('poa1' + '2'.repeat(10)));
 });
 
+test('generateBatch produces N distinct valid pairs with index/address/pubkey/privkey', () => {
+  const batch = K.generateBatch(12, crypto);
+  assert.equal(batch.length, 12);
+  const seen = new Set();
+  for (let i = 0; i < batch.length; i++) {
+    const p = batch[i];
+    assert.equal(p.index, i + 1);
+    assert.equal(p.address, 'poa1' + p.pubkey);
+    assert.ok(signVerifies(p.privkey, p.address));
+    seen.add(p.address);
+  }
+  assert.equal(seen.size, 12);
+  assert.throws(() => K.generateBatch(0, crypto), /between 1 and 500/);
+  assert.throws(() => K.generateBatch(501, crypto), /between 1 and 500/);
+  assert.throws(() => K.generateBatch(2.5, crypto), /between 1 and 500/);
+});
+
+test('verifyKey checks raw privkey, wallet.json, Copy-both, mismatches, and never echoes privkey', () => {
+  const a = K.generate(crypto);
+  const b = K.generate(crypto);
+
+  const rRaw = K.verifyKey(a.privkey);
+  assert.equal(rRaw.valid, true);
+  assert.equal(rRaw.source, 'privkey');
+  assert.equal(rRaw.address, a.address);
+  assert.equal(rRaw.pubkey, a.pubkey);
+  assert.equal(rRaw.consistent, true);
+  assert.equal('privkey' in rRaw, false, 'verifyKey result must not echo privkey');
+
+  const rMatch = K.verifyKey(a.privkey, a.address);
+  assert.equal(rMatch.expectedAddressMatch, true);
+  assert.equal(rMatch.consistent, true);
+
+  const rMismatch = K.verifyKey(a.privkey, b.address);
+  assert.equal(rMismatch.expectedAddressMatch, false);
+  assert.equal(rMismatch.consistent, false);
+
+  const wJson = JSON.stringify({ version: 1, address: a.address, pubkey: a.pubkey, privkey: a.privkey, created: 1, invited_by: null });
+  const rJson = K.verifyKey(wJson);
+  assert.equal(rJson.source, 'wallet.json');
+  assert.equal(rJson.embeddedAddressMatch, true);
+  assert.equal(rJson.embeddedPubkeyMatch, true);
+  assert.equal(rJson.consistent, true);
+
+  const badJson = JSON.stringify({ version: 1, address: b.address, pubkey: b.pubkey, privkey: a.privkey });
+  const rBadJson = K.verifyKey(badJson);
+  assert.equal(rBadJson.embeddedAddressMatch, false);
+  assert.equal(rBadJson.embeddedPubkeyMatch, false);
+  assert.equal(rBadJson.consistent, false);
+
+  const copyBoth = `PoA address: ${a.address}\nPoA private key: ${a.privkey}`;
+  const rBoth = K.verifyKey(copyBoth);
+  assert.equal(rBoth.source, 'copy-both');
+  assert.equal(rBoth.embeddedAddressMatch, true);
+  assert.equal(rBoth.consistent, true);
+
+  assert.throws(() => K.verifyKey('pk_abcdef1234567890'), /hosted API key/);
+  assert.throws(() => K.verifyKey(a.address), /public poa1/);
+  assert.throws(() => K.verifyKey(''), /Enter a private key/);
+  assert.throws(() => K.verifyKey(a.privkey, 'poa1invalid'), /bad/);
+});
+
 // Optional live cross-check against the CURRENT official client's base58 + ed25519 section.
 // Runs only those pure functions inside a sandboxed VM (no fs/child_process/network, immune to
 // unrelated sibling imports like att-open-log.mjs). Skipped offline or when POA_LIVE=0 / POA_SKIP_LIVE is set.

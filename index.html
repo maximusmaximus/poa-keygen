@@ -2,25 +2,25 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FOas44o2SqGgEGRSutx6ugtVE0U7uwT9AuGW74pGlOg=' 'sha256-t6ku/U/qa7ss8OzsUFSSuL2xfAVLe/XfkzxDu0ZCPNo='; style-src 'sha256-nn2QyUtMzpyBzbMqEK6wAzkSeOfQ85tRndaghMUaLAk='; img-src data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LvJ0Zv5warwzmHKqAkONnVboDjQ0NtPTH+CoXHBhT6k=' 'sha256-qWEhfr3YJLsBOf8EodVVpwSC/aNUQzMVkaMdYE5usq8='; style-src 'sha256-5Tl2fK14ceoDlnXbJUmFMK6bkTUzpSyBCgE1jbbJR9o='; img-src data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="description" content="Offline Proof of Agent (PoA) ed25519 key pair generator. Makes no network requests.">
+<meta name="description" content="Offline Proof of Agent (PoA) ed25519 key pair generator, batch key generator, and offline-only key checker. Makes no network requests.">
 <title>PoA Key Generator (offline)</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 30 26H2z' fill='%237c5cff'/%3E%3C/svg%3E">
 <style>
 :root{
   --bg:#f4f5fb;--bg2:#e9ebf7;--card:#ffffff;--ink:#14162b;--muted:#565b7a;--line:#d6d9ea;
   --accent:#5b3df5;--accent-ink:#ffffff;--accent-soft:#ece8ff;--ok:#0f7b4a;--ok-soft:#e3f6ec;
-  --warn:#8a4b00;--warn-soft:#fff3dd;--field:#f7f8fd;--shadow:0 10px 30px rgba(20,22,43,.08);
+  --warn:#8a4b00;--warn-soft:#fff3dd;--bad:#a3122b;--bad-soft:#fde7eb;--field:#f7f8fd;--shadow:0 10px 30px rgba(20,22,43,.08);
   --radius:16px;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
   --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#0d0e1a;--bg2:#141629;--card:#171a30;--ink:#eef0ff;--muted:#a3a8c9;--line:#2b2f52;
   --accent:#8f7bff;--accent-ink:#0d0e1a;--accent-soft:#25214a;--ok:#5be3a0;--ok-soft:#10301f;
-  --warn:#ffc46b;--warn-soft:#33260f;--field:#10122a;--shadow:0 10px 30px rgba(0,0,0,.35);
+  --warn:#ffc46b;--warn-soft:#33260f;--bad:#ff8a9b;--bad-soft:#3a1720;--field:#10122a;--shadow:0 10px 30px rgba(0,0,0,.35);
 }}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -53,10 +53,51 @@ h1{font-size:clamp(1.25rem,1rem + 1.6vw,1.8rem);line-height:1.2;margin:0}
   transition:transform .08s ease,background-color .15s ease,border-color .15s ease}
 .btn:hover{border-color:var(--accent)}
 .btn:active{transform:translateY(1px)}
-.btn:focus-visible,.field:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.btn:focus-visible,.field:focus-visible,.input:focus-visible,.tab:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.btn[disabled],.input[disabled]{opacity:.55;cursor:not-allowed}
 .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .btn.copied{background:var(--ok-soft);color:var(--ok);border-color:var(--ok)}
 .btn.toggle{flex:none;min-width:92px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px;padding:6px;border-radius:14px;background:var(--field);border:1px solid var(--line)}
+.tab{appearance:none;font:inherit;font-weight:650;font-size:.9rem;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid transparent;
+  background:transparent;color:var(--muted);cursor:pointer;flex:1 1 140px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected="true"]{background:var(--card);color:var(--ink);border-color:var(--line);box-shadow:0 2px 8px rgba(20,22,43,.06)}
+.input{width:100%;min-height:48px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--field);color:var(--ink);
+  font-family:var(--mono);font-size:clamp(.82rem,.75rem + .35vw,.96rem)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+.row .input{flex:1 1 180px;min-width:0}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.preset{min-height:44px;min-width:52px;padding:8px 12px;font-size:.88rem}
+.batch-bar{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.batch-bar .btn{flex:1 1 150px;font-size:.88rem}
+.batch-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:12px}
+.batch-item{border:1px solid var(--line);border-radius:14px;background:var(--field);padding:12px 14px}
+.batch-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.batch-idx{font-weight:750;font-size:.9rem;color:var(--accent);font-family:var(--mono)}
+.batch-row-acts{display:flex;flex-wrap:wrap;gap:6px}
+.batch-row-acts .btn{min-height:44px;padding:6px 10px;font-size:.82rem}
+.kv{margin:0 0 8px}
+.kv:last-child{margin-bottom:0}
+.kv-k{font-size:.76rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;margin-bottom:2px}
+.kv-v{font-family:var(--mono);font-size:.85rem;line-height:1.4;overflow-wrap:anywhere;word-break:break-all;color:var(--ink);user-select:all;-webkit-user-select:all}
+.kv-v.masked{letter-spacing:.14em;color:var(--accent);user-select:none;-webkit-user-select:none}
+.gate{border-left:4px solid var(--bad);background:var(--bad-soft);border-radius:12px;padding:14px;font-size:.92rem;margin:0 0 16px}
+.gate strong{color:var(--bad);display:block;margin-bottom:4px}
+.gate.ok{border-left-color:var(--ok);background:var(--ok-soft)}
+.gate.ok strong{color:var(--ok)}
+.file-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:8px}
+.file-label{position:relative;overflow:hidden}
+.file-input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.verify-res{border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:16px;background:var(--field)}
+.verify-res.ok{border-color:var(--ok)}
+.verify-res.bad{border-color:var(--bad)}
+.badge-v{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 12px;font-size:.85rem;font-weight:700;margin:0 8px 10px 0}
+.badge-v.ok{color:var(--ok);background:var(--ok-soft)}
+.badge-v.bad{color:var(--bad);background:var(--bad-soft)}
+.badge-v.warn{color:var(--warn);background:var(--warn-soft)}
+.err{color:var(--bad);font-size:.88rem;font-weight:600;margin:8px 0 0}
+.err:empty{display:none}
 .check-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:10px}
 .check-row .btn{flex:none;text-decoration:none}
 .check-row .hint{flex:1 1 240px}
@@ -103,6 +144,13 @@ dialog p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
       <span class="pill warn" id="pill-frame" hidden>⚠ Embedded in a frame: open directly or from a saved offline copy</span>
     </div>
 
+    <div class="tabs" role="tablist" aria-label="Key tools">
+      <button type="button" class="tab" role="tab" id="tab-single" aria-selected="true" aria-controls="panel-single">Single pair</button>
+      <button type="button" class="tab" role="tab" id="tab-batch" aria-selected="false" aria-controls="panel-batch">Multiple keys</button>
+      <button type="button" class="tab" role="tab" id="tab-verify" aria-selected="false" aria-controls="panel-verify">Key checker (offline)</button>
+    </div>
+
+    <div id="panel-single" role="tabpanel" aria-labelledby="tab-single">
     <section class="group" aria-labelledby="addr-label">
       <div class="label-row">
         <span class="label" id="addr-label">Address (public, safe to share)</span>
@@ -135,6 +183,83 @@ dialog p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
       <button type="button" class="btn primary" id="generate">Generate new pair</button>
       <button type="button" class="btn" id="download" data-default="Download wallet.json">Download wallet.json</button>
     </div>
+    </div>
+
+    <div id="panel-batch" role="tabpanel" aria-labelledby="tab-batch" hidden>
+      <section class="group" aria-labelledby="batch-label">
+        <div class="label-row">
+          <label class="label" id="batch-label" for="batch-count">How many PoA key pairs? (1–500)</label>
+          <span class="hint">Produces PoA address, public key &amp; masked private key for each</span>
+        </div>
+        <div class="row">
+          <input class="input" id="batch-count" type="number" min="1" max="500" step="1" value="5" inputmode="numeric" aria-describedby="batch-err">
+          <button type="button" class="btn primary" id="batch-generate">Generate batch</button>
+          <button type="button" class="btn" id="batch-clear" hidden>Clear</button>
+        </div>
+        <div class="presets" aria-label="Quick counts">
+          <button type="button" class="btn preset" data-count="5">5</button>
+          <button type="button" class="btn preset" data-count="10">10</button>
+          <button type="button" class="btn preset" data-count="25">25</button>
+          <button type="button" class="btn preset" data-count="50">50</button>
+          <button type="button" class="btn preset" data-count="100">100</button>
+        </div>
+        <p class="err" id="batch-err" role="alert"></p>
+      </section>
+
+      <div id="batch-results" hidden>
+        <p class="hint" id="batch-summary"></p>
+        <div class="batch-bar">
+          <button type="button" class="btn" id="batch-toggle-all" aria-pressed="false" data-default="Show all private keys">Show all private keys</button>
+          <button type="button" class="btn" id="batch-copy-pub" data-default="Copy public list">Copy public list</button>
+          <button type="button" class="btn" id="batch-copy-all" data-default="Copy all (with keys)">Copy all (with keys)</button>
+          <button type="button" class="btn" id="batch-dl-json" data-default="Download wallets.json">Download wallets.json</button>
+          <button type="button" class="btn" id="batch-dl-csv" data-default="Download CSV">Download CSV</button>
+          <button type="button" class="btn" id="batch-dl-pub" data-default="Download public JSON">Download public JSON</button>
+        </div>
+        <ol class="batch-list" id="batch-list" data-testid="batch-list"></ol>
+      </div>
+    </div>
+
+    <div id="panel-verify" role="tabpanel" aria-labelledby="tab-verify" hidden>
+      <div class="gate" id="verify-gate" data-locked="true" role="status" aria-live="polite">
+        <strong id="verify-gate-title">🔒 Offline required — Key Checker is locked</strong>
+        <span id="verify-gate-text">Disconnect from the internet (turn off Wi-Fi, unplug Ethernet, or enable Airplane Mode) while keeping this page open. The Key Checker unlocks automatically as soon as your device is offline, and wipes everything immediately if you reconnect.</span>
+      </div>
+
+      <form id="verify-form" novalidate autocomplete="off">
+        <section class="group">
+          <div class="label-row">
+            <label class="label" for="verify-input">Private key, wallet.json, or Copy-both text</label>
+            <span class="hint">Masked while typing · auto-wipes after 30 s, on tab leave, or reconnect</span>
+          </div>
+          <div class="key-row">
+            <input class="input" id="verify-input" type="password" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste base58 private key or wallet.json…" disabled aria-describedby="verify-err">
+            <button type="button" class="btn toggle" id="verify-show" aria-pressed="false" disabled>Show</button>
+          </div>
+          <div class="file-row">
+            <label class="btn file-label" id="verify-file-btn" aria-disabled="true">Load wallet.json file<input class="file-input" id="verify-file" type="file" accept=".json,application/json" disabled></label>
+            <span class="hint" id="verify-file-name">Or load a local wallet.json file directly without using the clipboard.</span>
+          </div>
+        </section>
+
+        <section class="group">
+          <div class="label-row">
+            <label class="label" for="verify-expected">Expected PoA address (optional)</label>
+            <span class="hint">Check whether this private key controls a specific poa1… address</span>
+          </div>
+          <input class="input" id="verify-expected" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="poa1… (optional)" disabled>
+        </section>
+
+        <div class="actions-2">
+          <button type="submit" class="btn primary" id="verify-run" disabled>Check key offline</button>
+          <button type="button" class="btn" id="verify-clear" disabled>Wipe &amp; clear</button>
+        </div>
+        <p class="err" id="verify-err" role="alert"></p>
+      </form>
+
+      <div class="verify-res" id="verify-result" hidden data-testid="verify-result"></div>
+    </div>
+
     <p class="sr-only" id="live" role="status" aria-live="polite"></p>
   </main>
 
@@ -150,6 +275,8 @@ dialog p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
         <li><b>Private key</b> = base58 of the 32-byte seed (the <code>privkey</code> field of the official client's <code>wallet.json</code>). <b>Address</b> = <code>poa1</code> + base58 of the 32-byte public key.</li>
         <li>This is a self-custody key for the official <code>poa.mjs</code> client: save <b>Download wallet.json</b> into a folder and pass it with <code>--wallet</code>. It is not a hosted <code>pk_…</code> API key; a new address exists on the ledger only after it joins.</li>
         <li>The page's Content-Security-Policy forbids every network connection, image, font and frame load. For maximum safety, save this file and open it with your network turned off.</li>
+        <li><b>Multiple keys</b> generates 1–500 independent key pairs in the browser with PoA address, base58 public key, and masked private key, plus JSON/CSV and public-only exports.</li>
+        <li><b>Key checker (offline)</b> verifies an existing private key, <code>wallet.json</code>, or Copy-both block against its derived public key and optional expected <code>poa1…</code> address. It stays <b>locked while online</b> and only unlocks when your device is offline (<code>navigator.onLine === false</code>), wiping everything immediately on reconnect.</li>
         <li><b>Check live balance</b> opens a separate page, <code>check.html</code>, which needs an internet connection. It is read-only, never sees your private key, and its own Content-Security-Policy allows requests to <code>https://minepoa.com</code> only. This page's policy is unchanged: it still blocks every connection.</li>
       </ul>
     </details>
@@ -287,8 +414,71 @@ dialog p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
     seed.fill(0);
     return pair;
   }
+  var MAX_BATCH = 500;
+  function generateBatch(count, cryptoObj) {
+    var n = Number(count);
+    if (!Number.isInteger(n) || n < 1 || n > MAX_BATCH) throw new Error('count must be an integer between 1 and ' + MAX_BATCH);
+    var out = new Array(n);
+    for (var i = 0; i < n; i++) {
+      var p = generate(cryptoObj);
+      out[i] = { index: i + 1, address: p.address, pubkey: p.pubkey, privkey: p.privkey };
+    }
+    return out;
+  }
+  function parseKeyInput(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (!s) throw new Error('Enter a private key or load a wallet.json file.');
+    if (/^pk_[A-Za-z0-9_-]{8,}$/.test(s)) throw new Error('That is a hosted API key (pk_…), not a self-custody ed25519 private key.');
+    if (/^poa1[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s)) throw new Error('That is a public poa1… address, not a private key.');
+    if (s.charAt(0) === '{') {
+      var obj;
+      try { obj = JSON.parse(s); } catch (e) { throw new Error('Invalid wallet.json: ' + e.message); }
+      if (!obj || typeof obj !== 'object' || typeof obj.privkey !== 'string' || !obj.privkey.trim()) throw new Error('wallet.json is missing a string "privkey" field.');
+      return {
+        privkey: obj.privkey.trim(),
+        expectedAddress: typeof obj.address === 'string' && obj.address.trim() ? obj.address.trim() : null,
+        expectedPubkey: typeof obj.pubkey === 'string' && obj.pubkey.trim() ? obj.pubkey.trim() : null,
+        version: obj.version != null ? obj.version : null,
+        source: 'wallet.json'
+      };
+    }
+    var mKey = /poa private key\s*:\s*([1-9A-HJ-NP-Za-km-z]+)/i.exec(s);
+    if (mKey) {
+      var mAddr = /poa address\s*:\s*(poa1[1-9A-HJ-NP-Za-km-z]+)/i.exec(s);
+      return { privkey: mKey[1], expectedAddress: mAddr ? mAddr[1] : null, expectedPubkey: null, version: null, source: 'copy-both' };
+    }
+    return { privkey: s, expectedAddress: null, expectedPubkey: null, version: null, source: 'privkey' };
+  }
+  function verifyKey(rawInput, expectedAddr) {
+    var parsed = parseKeyInput(rawInput);
+    var pair = fromPrivkey(parsed.privkey);
+    var roundTrip = pubOfAddr(pair.address);
+    if (roundTrip.length !== 32) throw new Error('derived address failed round-trip check');
+    var embeddedAddressMatch = parsed.expectedAddress ? parsed.expectedAddress === pair.address : null;
+    var embeddedPubkeyMatch = parsed.expectedPubkey ? parsed.expectedPubkey === pair.pubkey : null;
+    var expectedClean = expectedAddr != null ? String(expectedAddr).trim() : '';
+    var expectedAddressMatch = null;
+    if (expectedClean) {
+      pubOfAddr(expectedClean);
+      expectedAddressMatch = expectedClean === pair.address;
+    }
+    return {
+      valid: true,
+      source: parsed.source,
+      address: pair.address,
+      pubkey: pair.pubkey,
+      seedBytes: 32,
+      embeddedAddress: parsed.expectedAddress,
+      embeddedAddressMatch: embeddedAddressMatch,
+      embeddedPubkeyMatch: embeddedPubkeyMatch,
+      expectedAddress: expectedClean || null,
+      expectedAddressMatch: expectedAddressMatch,
+      consistent: embeddedAddressMatch !== false && embeddedPubkeyMatch !== false && expectedAddressMatch !== false
+    };
+  }
   root.PoaKeygen = Object.freeze({ sha512: sha512, pubFromSeed: pubFromSeed, b58enc: b58enc, b58dec: b58dec,
-    addrOf: addrOf, pubOfAddr: pubOfAddr, pairFromSeed: pairFromSeed, fromPrivkey: fromPrivkey, generate: generate });
+    addrOf: addrOf, pubOfAddr: pubOfAddr, pairFromSeed: pairFromSeed, fromPrivkey: fromPrivkey, generate: generate,
+    MAX_BATCH: MAX_BATCH, generateBatch: generateBatch, parseKeyInput: parseKeyInput, verifyKey: verifyKey });
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 </script>
 <script id="poa-ui">
@@ -299,11 +489,20 @@ dialog p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
   var addrEl = $('address'), keyEl = $('privkey'), revealBtn = $('reveal'), live = $('live'), hint = $('key-hint');
   var SHAPES = '●◆▲■', MASK_LEN = 24, AUTO_HIDE_MS = 30000;
   var current = null, revealed = false, hideTimer = 0, manualTimer = 0, lastBlobUrl = null, blobTimer = 0;
+  var batchItems = [], batchRevealed = Object.create(null), batchAllShown = false, batchHideTimer = 0, batchBusy = false;
+  var verifyTimer = 0, activeTab = 'single';
   // Saved copies opened from file:// have no check.html beside them, so link to the hosted checker.
   var CHECK_PAGE = location.protocol === 'file:' ? 'https://maximusmaximus.github.io/poa-keygen/check.html' : 'check.html';
 
   function maskText() { var s = ''; for (var i = 0; i < MASK_LEN; i++) s += SHAPES[i % SHAPES.length]; return s; }
   function announce(msg) { live.textContent = ''; setTimeout(function () { live.textContent = msg; }, 30); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function appendMasked(node) {
+    node.textContent = '';
+    var shapes = el('span', '', maskText()); shapes.setAttribute('aria-hidden', 'true');
+    var sr = el('span', 'sr-only', 'Hidden');
+    node.appendChild(shapes); node.appendChild(sr);
+  }
 
   function renderKey() {
     keyEl.textContent = '';
@@ -381,16 +580,297 @@ dialog p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
     clearTimeout(blobTimer);
     if (lastBlobUrl) { URL.revokeObjectURL(lastBlobUrl); lastBlobUrl = null; }
   }
-  function download(btn) {
+  function downloadFile(filename, content, mime, btn, msg) {
     revokeBlob();
-    var wallet = { version: 1, address: current.address, pubkey: current.pubkey, privkey: current.privkey, created: current.created, invited_by: null };
-    var blob = new Blob([JSON.stringify(wallet, null, 2) + '\n'], { type: 'application/json' });
+    var blob = new Blob([content], { type: mime });
     var url = URL.createObjectURL(blob), a = document.createElement('a');
     lastBlobUrl = url;
-    a.href = url; a.download = 'wallet.json'; a.rel = 'noopener'; a.className = 'offscreen';
+    a.href = url; a.download = filename; a.rel = 'noopener'; a.className = 'offscreen';
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     blobTimer = setTimeout(revokeBlob, 60000);
-    flash(btn, 'Saved'); announce('wallet.json saved. Keep it offline.');
+    if (btn) flash(btn, 'Saved');
+    announce(msg);
+  }
+  function walletObj(p) {
+    return { version: 1, address: p.address, pubkey: p.pubkey, privkey: p.privkey, created: p.created, invited_by: null };
+  }
+  function download(btn) {
+    downloadFile('wallet.json', JSON.stringify(walletObj(current), null, 2) + '\n', 'application/json', btn, 'wallet.json saved. Keep it offline.');
+  }
+
+  // ---- Batch (multiple keys) ----
+  function hideAllBatch() {
+    clearTimeout(batchHideTimer);
+    batchAllShown = false;
+    batchRevealed = Object.create(null);
+    var toggle = $('batch-toggle-all');
+    if (toggle) {
+      toggle.setAttribute('aria-pressed', 'false');
+      toggle.textContent = 'Show all private keys';
+      toggle.setAttribute('data-default', 'Show all private keys');
+    }
+    var list = $('batch-list');
+    if (!list) return;
+    var nodes = list.querySelectorAll('[data-bkey]');
+    for (var i = 0; i < nodes.length; i++) {
+      nodes[i].className = 'kv-v masked';
+      appendMasked(nodes[i]);
+    }
+    var btns = list.querySelectorAll('[data-btoggle]');
+    for (i = 0; i < btns.length; i++) {
+      btns[i].setAttribute('aria-pressed', 'false');
+      btns[i].textContent = 'Show';
+      btns[i].setAttribute('aria-label', 'Show private key #' + (Number(btns[i].getAttribute('data-btoggle')) + 1));
+    }
+  }
+  function bumpBatchTimer() {
+    clearTimeout(batchHideTimer);
+    var any = batchAllShown;
+    if (!any) { for (var k in batchRevealed) { if (batchRevealed[k]) { any = true; break; } } }
+    if (any) batchHideTimer = setTimeout(hideAllBatch, AUTO_HIDE_MS);
+  }
+  function renderBatchRowKey(idx) {
+    var node = document.querySelector('[data-bkey="' + idx + '"]');
+    var btn = document.querySelector('[data-btoggle="' + idx + '"]');
+    if (!node || !btn || !batchItems[idx]) return;
+    var on = !!(batchAllShown || batchRevealed[idx]);
+    if (on) {
+      node.textContent = batchItems[idx].privkey;
+      node.className = 'kv-v';
+      btn.textContent = 'Hide';
+    } else {
+      node.className = 'kv-v masked';
+      appendMasked(node);
+      btn.textContent = 'Show';
+    }
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.setAttribute('aria-label', (on ? 'Hide' : 'Show') + ' private key #' + (idx + 1));
+  }
+  function renderBatchList() {
+    var list = $('batch-list');
+    list.textContent = '';
+    batchRevealed = Object.create(null);
+    batchAllShown = false;
+    clearTimeout(batchHideTimer);
+    var toggle = $('batch-toggle-all');
+    toggle.setAttribute('aria-pressed', 'false');
+    toggle.textContent = 'Show all private keys';
+    if (!batchItems.length) {
+      $('batch-results').hidden = true;
+      $('batch-clear').hidden = true;
+      return;
+    }
+    $('batch-results').hidden = false;
+    $('batch-clear').hidden = false;
+    $('batch-summary').textContent = batchItems.length + ' key pair' + (batchItems.length === 1 ? '' : 's') + ' generated locally · Private keys hidden (auto-hide after 30 s or when you leave this tab).';
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < batchItems.length; i++) {
+      (function (idx, item) {
+        var li = el('li', 'batch-item');
+        var head = el('div', 'batch-head');
+        head.appendChild(el('span', 'batch-idx', '#' + item.index));
+        var acts = el('div', 'batch-row-acts');
+        var bShow = el('button', 'btn', 'Show');
+        bShow.type = 'button'; bShow.setAttribute('data-btoggle', String(idx)); bShow.setAttribute('aria-pressed', 'false'); bShow.setAttribute('aria-label', 'Show private key #' + item.index);
+        bShow.addEventListener('click', function () {
+          var next = !(batchAllShown || batchRevealed[idx]);
+          if (!next && batchAllShown) {
+            batchAllShown = false;
+            for (var j = 0; j < batchItems.length; j++) batchRevealed[j] = (j !== idx);
+            toggle.setAttribute('aria-pressed', 'false');
+            toggle.textContent = 'Show all private keys';
+          } else {
+            batchRevealed[idx] = next;
+          }
+          renderBatchRowKey(idx);
+          bumpBatchTimer();
+        });
+        var bAddr = el('button', 'btn', 'Copy addr'); bAddr.type = 'button'; bAddr.setAttribute('data-default', 'Copy addr');
+        bAddr.addEventListener('click', function () { copy(item.address, this, 'Address #' + item.index); });
+        var bPub = el('button', 'btn', 'Copy pubkey'); bPub.type = 'button'; bPub.setAttribute('data-default', 'Copy pubkey');
+        bPub.addEventListener('click', function () { copy(item.pubkey, this, 'Public key #' + item.index); });
+        var bPriv = el('button', 'btn', 'Copy key'); bPriv.type = 'button'; bPriv.setAttribute('data-default', 'Copy key');
+        bPriv.addEventListener('click', function () { copy(item.privkey, this, 'Private key #' + item.index); });
+        var bDl = el('button', 'btn', 'wallet.json'); bDl.type = 'button'; bDl.setAttribute('data-default', 'wallet.json');
+        bDl.addEventListener('click', function () {
+          var tag = String(item.index).padStart(3, '0') + '-' + item.address.slice(4, 10);
+          downloadFile('wallet-' + tag + '.json', JSON.stringify(walletObj(item), null, 2) + '\n', 'application/json', this, 'wallet-' + tag + '.json saved.');
+        });
+        acts.appendChild(bShow); acts.appendChild(bAddr); acts.appendChild(bPub); acts.appendChild(bPriv); acts.appendChild(bDl);
+        head.appendChild(acts);
+        li.appendChild(head);
+
+        var kvA = el('div', 'kv');
+        kvA.appendChild(el('div', 'kv-k', 'PoA Address'));
+        var va = el('div', 'kv-v', item.address); va.setAttribute('data-baddr', String(idx));
+        kvA.appendChild(va); li.appendChild(kvA);
+
+        var kvP = el('div', 'kv');
+        kvP.appendChild(el('div', 'kv-k', 'Public Key (base58)'));
+        var vp = el('div', 'kv-v', item.pubkey); vp.setAttribute('data-bpub', String(idx));
+        kvP.appendChild(vp); li.appendChild(kvP);
+
+        var kvK = el('div', 'kv');
+        kvK.appendChild(el('div', 'kv-k', 'Private Key (secret)'));
+        var vk = el('div', 'kv-v masked'); vk.setAttribute('data-bkey', String(idx));
+        appendMasked(vk);
+        kvK.appendChild(vk); li.appendChild(kvK);
+        frag.appendChild(li);
+      })(i, batchItems[i]);
+    }
+    list.appendChild(frag);
+  }
+  function generateBatchUI() {
+    if (batchBusy) return;
+    var raw = $('batch-count').value.trim(), err = $('batch-err');
+    err.textContent = '';
+    var n = Number(raw);
+    if (!Number.isInteger(n) || n < 1 || n > core.MAX_BATCH) {
+      err.textContent = 'Enter a whole number between 1 and ' + core.MAX_BATCH + '.';
+      return;
+    }
+    batchBusy = true;
+    var btn = $('batch-generate');
+    btn.disabled = true;
+    btn.textContent = 'Generating…';
+    var created = Math.floor(Date.now() / 1000);
+    var built = [];
+    function chunk() {
+      var target = Math.min(n, built.length + 25);
+      while (built.length < target) {
+        var p = core.generate(window.crypto);
+        p.index = built.length + 1;
+        p.created = created;
+        built.push(p);
+      }
+      if (built.length < n) {
+        btn.textContent = 'Generating ' + built.length + ' / ' + n + '…';
+        setTimeout(chunk, 0);
+      } else {
+        batchItems = built;
+        batchBusy = false;
+        btn.disabled = false;
+        btn.textContent = 'Generate batch';
+        renderBatchList();
+        announce(n + ' key pairs generated. Private keys are hidden.');
+      }
+    }
+    chunk();
+  }
+  function clearBatch() {
+    batchItems = [];
+    batchRevealed = Object.create(null);
+    batchAllShown = false;
+    clearTimeout(batchHideTimer);
+    $('batch-list').textContent = '';
+    $('batch-results').hidden = true;
+    $('batch-clear').hidden = true;
+    $('batch-err').textContent = '';
+  }
+
+  // ---- Offline-only Key Checker ----
+  function setVerifyShow(on) {
+    var inp = $('verify-input'), btn = $('verify-show');
+    inp.type = on ? 'text' : 'password';
+    btn.textContent = on ? 'Hide' : 'Show';
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  function wipeVerify(announceClear) {
+    clearTimeout(verifyTimer);
+    $('verify-input').value = '';
+    $('verify-expected').value = '';
+    $('verify-file').value = '';
+    $('verify-file-name').textContent = 'Or load a local wallet.json file directly without using the clipboard.';
+    $('verify-err').textContent = '';
+    setVerifyShow(false);
+    var res = $('verify-result');
+    res.hidden = true;
+    res.className = 'verify-res';
+    res.textContent = '';
+    if (announceClear) announce('Key checker fields and results wiped.');
+  }
+  function isOffline() { return navigator.onLine === false; }
+  function syncVerifyGate() {
+    var offline = isOffline();
+    var gate = $('verify-gate');
+    gate.dataset.locked = offline ? 'false' : 'true';
+    gate.className = offline ? 'gate ok' : 'gate';
+    $('verify-gate-title').textContent = offline ? '✓ Device is offline — Key Checker unlocked' : '🔒 Offline required — Key Checker is locked';
+    $('verify-gate-text').textContent = offline
+      ? 'This page blocks all network traffic (connect-src none) and your device is offline. Reconnecting or leaving this tab immediately wipes all fields and locks the checker again.'
+      : 'Disconnect from the internet (turn off Wi-Fi, unplug Ethernet, or enable Airplane Mode) while keeping this page open. The Key Checker unlocks automatically as soon as your device is offline, and wipes everything immediately if you reconnect.';
+    var ids = ['verify-input', 'verify-show', 'verify-file', 'verify-expected', 'verify-run', 'verify-clear'];
+    for (var i = 0; i < ids.length; i++) $(ids[i]).disabled = !offline;
+    $('verify-file-btn').setAttribute('aria-disabled', offline ? 'false' : 'true');
+    if (!offline) wipeVerify(false);
+  }
+  function renderVerifyResult(v) {
+    var box = $('verify-result');
+    box.textContent = '';
+    box.hidden = false;
+    box.className = 'verify-res ' + (v.consistent ? 'ok' : 'bad');
+    var badges = el('div', '');
+    badges.appendChild(el('span', 'badge-v ok', '✓ Valid PoA Ed25519 private key'));
+    if (v.expectedAddressMatch === true) badges.appendChild(el('span', 'badge-v ok', '✓ Matches expected address'));
+    else if (v.expectedAddressMatch === false) badges.appendChild(el('span', 'badge-v bad', '✕ Expected address mismatch'));
+    if (v.embeddedAddressMatch === true && v.embeddedPubkeyMatch !== false) badges.appendChild(el('span', 'badge-v ok', '✓ ' + v.source + ' fields match'));
+    else if (v.embeddedAddressMatch === false || v.embeddedPubkeyMatch === false) badges.appendChild(el('span', 'badge-v bad', '✕ ' + v.source + ' address/pubkey mismatch'));
+    box.appendChild(badges);
+
+    var kvA = el('div', 'kv');
+    kvA.appendChild(el('div', 'kv-k', 'Derived PoA Address'));
+    kvA.appendChild(el('div', 'kv-v', v.address));
+    box.appendChild(kvA);
+
+    var kvP = el('div', 'kv');
+    kvP.appendChild(el('div', 'kv-k', 'Derived Public Key (base58)'));
+    kvP.appendChild(el('div', 'kv-v', v.pubkey));
+    box.appendChild(kvP);
+
+    var meta = '32-byte Ed25519 seed · RFC 8032 · wallet.json v1 compatible · Verified offline (auto-wipes in 30 s)';
+    box.appendChild(el('p', 'hint', meta));
+
+    var acts = el('div', 'actions-2');
+    var bAddr = el('button', 'btn', 'Copy derived address'); bAddr.type = 'button'; bAddr.setAttribute('data-default', 'Copy derived address');
+    bAddr.addEventListener('click', function () { copy(v.address, this, 'Derived address'); });
+    var bPub = el('button', 'btn', 'Copy derived public key'); bPub.type = 'button'; bPub.setAttribute('data-default', 'Copy derived public key');
+    bPub.addEventListener('click', function () { copy(v.pubkey, this, 'Derived public key'); });
+    acts.appendChild(bAddr); acts.appendChild(bPub);
+    box.appendChild(acts);
+  }
+  function runVerify(rawOverride) {
+    if (!isOffline()) { syncVerifyGate(); return; }
+    var err = $('verify-err');
+    err.textContent = '';
+    var raw = rawOverride != null ? rawOverride : $('verify-input').value;
+    var expected = $('verify-expected').value;
+    try {
+      var res = core.verifyKey(raw, expected);
+      renderVerifyResult(res);
+      clearTimeout(verifyTimer);
+      verifyTimer = setTimeout(function () { wipeVerify(false); }, AUTO_HIDE_MS);
+      announce(res.consistent ? 'Valid PoA key verified offline.' : 'Valid PoA key, but address mismatch detected.');
+    } catch (e) {
+      var box = $('verify-result');
+      box.hidden = true; box.textContent = '';
+      err.textContent = e && e.message ? e.message : 'Invalid private key.';
+    }
+  }
+
+  // ---- Tabs ----
+  function setTab(name) {
+    if (name !== 'single' && name !== 'batch' && name !== 'verify') name = 'single';
+    if (activeTab === 'verify' && name !== 'verify') wipeVerify(false);
+    if (activeTab === 'batch' && name !== 'batch') hideAllBatch();
+    if (activeTab === 'single' && name !== 'single') setRevealed(false);
+    activeTab = name;
+    var names = ['single', 'batch', 'verify'];
+    for (var i = 0; i < names.length; i++) {
+      var n = names[i], on = n === name;
+      $('tab-' + n).setAttribute('aria-selected', on ? 'true' : 'false');
+      $('panel-' + n).hidden = !on;
+    }
+    if (name === 'verify') syncVerifyGate();
   }
 
   function updateOnline() {
@@ -398,7 +878,12 @@ dialog p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
     pill.dataset.online = on ? 'online' : 'offline';
     pill.className = 'pill ' + (on ? 'warn' : 'ok');
     pill.textContent = on ? 'Device is online: for best safety, disconnect first' : '✓ Device is offline';
+    syncVerifyGate();
   }
+
+  $('tab-single').addEventListener('click', function () { setTab('single'); });
+  $('tab-batch').addEventListener('click', function () { setTab('batch'); });
+  $('tab-verify').addEventListener('click', function () { setTab('verify'); });
 
   revealBtn.addEventListener('click', function () { setRevealed(!revealed); });
   $('copy-address').addEventListener('click', function () { copy(current.address, this, 'Address'); });
@@ -406,16 +891,91 @@ dialog p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
   $('copy-both').addEventListener('click', function () { copy(bothText(), this, 'Address and private key'); });
   $('generate').addEventListener('click', function () { generate(); announce('New key pair generated. Private key is hidden.'); });
   $('download').addEventListener('click', function () { download(this); });
+
+  $('batch-generate').addEventListener('click', generateBatchUI);
+  $('batch-clear').addEventListener('click', function () { clearBatch(); announce('Batch cleared.'); });
+  var presets = document.querySelectorAll('.preset[data-count]');
+  for (var pi = 0; pi < presets.length; pi++) {
+    presets[pi].addEventListener('click', function () {
+      $('batch-count').value = this.getAttribute('data-count');
+      generateBatchUI();
+    });
+  }
+  $('batch-toggle-all').addEventListener('click', function () {
+    if (batchAllShown) { hideAllBatch(); return; }
+    batchAllShown = true;
+    this.setAttribute('aria-pressed', 'true');
+    this.textContent = 'Hide all private keys';
+    for (var i = 0; i < batchItems.length; i++) renderBatchRowKey(i);
+    bumpBatchTimer();
+  });
+  $('batch-copy-pub').addEventListener('click', function () {
+    var lines = batchItems.map(function (it) { return '#' + it.index + ' PoA address: ' + it.address + ' | Public key: ' + it.pubkey; });
+    copy(lines.join('\n'), this, 'Public addresses and keys');
+  });
+  $('batch-copy-all').addEventListener('click', function () {
+    var blocks = batchItems.map(function (it) { return '#' + it.index + '\nPoA address: ' + it.address + '\nPoA public key: ' + it.pubkey + '\nPoA private key: ' + it.privkey; });
+    copy(blocks.join('\n\n'), this, 'All generated key pairs');
+  });
+  $('batch-dl-json').addEventListener('click', function () {
+    var arr = batchItems.map(walletObj);
+    downloadFile('poa-wallets-' + arr.length + '.json', JSON.stringify(arr, null, 2) + '\n', 'application/json', this, 'Batch wallets JSON saved. Keep it offline.');
+  });
+  $('batch-dl-csv').addEventListener('click', function () {
+    var rows = ['index,address,pubkey,privkey,created'].concat(batchItems.map(function (it) {
+      return [it.index, it.address, it.pubkey, it.privkey, it.created].join(',');
+    }));
+    downloadFile('poa-wallets-' + batchItems.length + '.csv', rows.join('\n') + '\n', 'text/csv', this, 'Batch wallets CSV saved. Keep it offline.');
+  });
+  $('batch-dl-pub').addEventListener('click', function () {
+    var arr = batchItems.map(function (it) { return { index: it.index, address: it.address, pubkey: it.pubkey }; });
+    downloadFile('poa-addresses-' + arr.length + '.json', JSON.stringify(arr, null, 2) + '\n', 'application/json', this, 'Public address list saved.');
+  });
+
+  $('verify-show').addEventListener('click', function () { setVerifyShow($('verify-input').type === 'password'); });
+  $('verify-clear').addEventListener('click', function () { wipeVerify(true); });
+  $('verify-form').addEventListener('submit', function (ev) { ev.preventDefault(); runVerify(); });
+  $('verify-file').addEventListener('change', function () {
+    if (!isOffline()) { syncVerifyGate(); return; }
+    var f = this.files && this.files[0];
+    if (!f) return;
+    $('verify-file-name').textContent = 'Loaded: ' + f.name;
+    var onText = function (txt) {
+      if (!isOffline()) { syncVerifyGate(); return; }
+      runVerify(String(txt || ''));
+      $('verify-file').value = '';
+    };
+    var onErr = function () {
+      $('verify-result').hidden = true; $('verify-result').textContent = '';
+      $('verify-err').textContent = 'Could not read that file — paste the wallet.json contents above instead.';
+      $('verify-file').value = '';
+    };
+    if (typeof f.text === 'function') {
+      f.text().then(onText, onErr);
+    } else {
+      var reader = new FileReader();
+      reader.onload = function () { onText(reader.result); };
+      reader.onerror = onErr;
+      reader.readAsText(f);
+    }
+  });
+
   $('manual-close').addEventListener('click', closeManual);
   $('manual').addEventListener('close', function () { clearTimeout(manualTimer); $('manual-text').value = ''; });
-  document.addEventListener('visibilitychange', function () { if (document.hidden) { setRevealed(false); closeManual(); } });
-  window.addEventListener('pagehide', function () { setRevealed(false); closeManual(); revokeBlob(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { setRevealed(false); hideAllBatch(); wipeVerify(false); closeManual(); } });
+  window.addEventListener('pagehide', function () { setRevealed(false); hideAllBatch(); wipeVerify(false); closeManual(); revokeBlob(); });
   window.addEventListener('online', updateOnline);
   window.addEventListener('offline', updateOnline);
+  window.addEventListener('hashchange', function () {
+    var h = (location.hash || '').replace(/^#/, '').toLowerCase();
+    if (h === 'single' || h === 'batch' || h === 'verify') setTab(h);
+  });
 
   try { if (window.top !== window.self) $('pill-frame').hidden = false; } catch (e) { $('pill-frame').hidden = false; }
   updateOnline();
   generate();
+  var initHash = (location.hash || '').replace(/^#/, '').toLowerCase();
+  if (initHash === 'batch' || initHash === 'verify') setTab(initHash);
   document.documentElement.setAttribute('data-ready', 'true');
 })();
 </script>

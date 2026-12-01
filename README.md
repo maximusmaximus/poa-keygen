@@ -22,6 +22,8 @@ A hosted copy is at **https://maximusmaximus.github.io/poa-keygen/**, but the sa
   ```
   If the Clipboard API isn't available, the page falls back to `execCommand('copy')`. If that's blocked too, it opens a dialog with the text selected so you can copy it by hand.
 - **Generate new pair** and **Download wallet.json**. The download uses the same format the official client's `init-wallet` writes (`{version, address, pubkey, privkey, created, invited_by}`), so you can pass its folder to `node poa.mjs … --wallet DIR`.
+- **Multiple keys (`index.html#batch`)**: generate **1–500** independent PoA key pairs in the browser, displaying each pair's **PoA address** (`poa1…`), **base58 public key**, and **masked private key** (not in the DOM while masked, 30 s / tab-leave auto-hide). Includes per-key copy/download plus batch exports: **Copy public list** (no secrets), **Copy all**, **Download `poa-wallets-N.json`** (official `wallet.json` v1 array), **Download CSV**, and **Download public JSON** (`poa-addresses-N.json`).
+- **Key checker — offline only (`index.html#verify`)**: verify an existing base58 private key, `wallet.json` (paste or local file picker), or `Copy both` snippet against its derived `poa1…` address and base58 public key, plus an optional expected-address match check. **Locked while online**: all inputs stay disabled until `navigator.onLine === false` (disconnect Wi-Fi / enable Airplane Mode on the already-loaded Pages tab, or open a saved local copy offline), and reconnecting or leaving the tab immediately wipes every field and re-locks the checker.
 
 ## Live balance checker (`check.html`)
 
