@@ -10,7 +10,7 @@ export function loadCore() {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const m = html.match(/<script id="poa-core">([\s\S]*?)<\/script>/);
   if (!m) throw new Error('poa-core script not found');
-  const sandbox = { crypto: webcrypto, Uint8Array, BigInt, Math, Object, Array, String, Number, Error };
+  const sandbox = { crypto: webcrypto, Uint8Array, BigInt, Math, Object, Array, String, Number, Error, JSON };
   sandbox.globalThis = sandbox;
   vm.runInNewContext(m[1], sandbox, { filename: 'index.html#poa-core' });
   return sandbox.PoaKeygen;
