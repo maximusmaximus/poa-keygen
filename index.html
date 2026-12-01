@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LvJ0Zv5warwzmHKqAkONnVboDjQ0NtPTH+CoXHBhT6k=' 'sha256-m/5kBrgz9oPI1xUvDNActvQeCPDKOWUj9ZUyk2w9Dto='; style-src 'sha256-5Tl2fK14ceoDlnXbJUmFMK6bkTUzpSyBCgE1jbbJR9o='; img-src data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LvJ0Zv5warwzmHKqAkONnVboDjQ0NtPTH+CoXHBhT6k=' 'sha256-qWEhfr3YJLsBOf8EodVVpwSC/aNUQzMVkaMdYE5usq8='; style-src 'sha256-5Tl2fK14ceoDlnXbJUmFMK6bkTUzpSyBCgE1jbbJR9o='; img-src data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
@@ -940,14 +940,24 @@ dialog p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
     var f = this.files && this.files[0];
     if (!f) return;
     $('verify-file-name').textContent = 'Loaded: ' + f.name;
-    var reader = new FileReader();
-    reader.onload = function () {
+    var onText = function (txt) {
       if (!isOffline()) { syncVerifyGate(); return; }
-      runVerify(String(reader.result || ''));
+      runVerify(String(txt || ''));
       $('verify-file').value = '';
     };
-    reader.onerror = function () { $('verify-err').textContent = 'Could not read that file.'; };
-    reader.readAsText(f);
+    var onErr = function () {
+      $('verify-result').hidden = true; $('verify-result').textContent = '';
+      $('verify-err').textContent = 'Could not read that file — paste the wallet.json contents above instead.';
+      $('verify-file').value = '';
+    };
+    if (typeof f.text === 'function') {
+      f.text().then(onText, onErr);
+    } else {
+      var reader = new FileReader();
+      reader.onload = function () { onText(reader.result); };
+      reader.onerror = onErr;
+      reader.readAsText(f);
+    }
   });
 
   $('manual-close').addEventListener('click', closeManual);

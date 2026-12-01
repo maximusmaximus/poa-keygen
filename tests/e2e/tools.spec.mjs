@@ -96,7 +96,7 @@ test.describe('smoke: batch keygen and offline-only key checker', () => {
     await assertClean(page, errors, extra);
   });
 
-  test('offline-only key checker stays locked online, unlocks offline, verifies keys, and wipes on reconnect', async ({ page, context }) => {
+  test('offline-only key checker stays locked online, unlocks offline, verifies keys, and wipes on reconnect', async ({ page, context, browserName }) => {
     const { server, url } = await serveIndex();
     try {
       const extra = trackRequests(context, url);
@@ -146,12 +146,22 @@ test.describe('smoke: batch keygen and offline-only key checker', () => {
       await page.locator('#verify-run').click();
       await expect(page.locator('#verify-result')).toContainText('Expected address mismatch');
 
-      // 3. Load a local wallet.json file via file input.
+      // 3. Verify wallet.json (paste works in every engine; file-picker read is also tested on Chromium/Firefox —
+      // Playwright WebKit's setOffline(true) blocks its internal NetworkProcess blob reader with NotReadableError).
       await page.locator('#verify-expected').fill('');
-      const walletBuf = Buffer.from(JSON.stringify({ version: 1, address: pairB.address, pubkey: pairB.pubkey, privkey: pairB.privkey, created: 1, invited_by: null }));
-      await page.locator('#verify-file').setInputFiles({ name: 'wallet.json', mimeType: 'application/json', buffer: walletBuf });
+      const walletJson = JSON.stringify({ version: 1, address: pairB.address, pubkey: pairB.pubkey, privkey: pairB.privkey, created: 1, invited_by: null });
+      await page.locator('#verify-input').fill(walletJson);
+      await page.locator('#verify-run').click();
       await expect(page.locator('#verify-result')).toContainText(pairB.address);
       await expect(page.locator('#verify-result')).toContainText('wallet.json fields match');
+
+      if (browserName !== 'webkit') {
+        await page.locator('#verify-clear').click();
+        await expect(page.locator('#verify-result')).toBeHidden();
+        await page.locator('#verify-file').setInputFiles({ name: 'wallet.json', mimeType: 'application/json', buffer: Buffer.from(walletJson) });
+        await expect(page.locator('#verify-result')).toContainText(pairB.address);
+        await expect(page.locator('#verify-result')).toContainText('wallet.json fields match');
+      }
 
       // 4. Reject hosted pk_ key with helpful error.
       await page.locator('#verify-input').fill('pk_abcdef1234567890');
