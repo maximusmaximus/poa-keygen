@@ -13,11 +13,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
-      - name: Checksum of the shipped page
-        run: sha256sum index.html
+      - name: Checksums of the shipped pages
+        run: sha256sum index.html check.html
       - name: Unit tests (CSP check, SHA-512, ed25519 RFC 8032, base58, official-client known answers, live poa.mjs cross-check)
         run: npm run test:unit
       - run: npx playwright install --with-deps chromium firefox webkit

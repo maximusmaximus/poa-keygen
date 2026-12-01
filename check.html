@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-AO55ayhpRtpTJ5euzXdPNZZ1SLBV59Fl1+jnD3VWSKU=' 'sha256-kRwJ6A8Fv0DIQaJ2ciwEtad7UNe6bz6PBTiIIcXXH7A='; style-src 'sha256-HH51JxwJly3/XQtpybHMTXrv12Ot+Qf5pgQP9mSCqUo='; img-src data:; connect-src https://minepoa.com; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-D+b8k8hyQAYpD92s5KffiqtXOCBwwsJFoNcndmAb5cU=' 'sha256-KDNRUk1bq7Dob+BVx5S76O55hfp88fMYax7I78hgst4='; style-src 'sha256-M3wL0H8kGOGCIJ6CdDPBpNwe9+JGKPXApZNoQEOFF94='; img-src data:; connect-src https://minepoa.com; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
@@ -52,7 +52,7 @@ h2{font-size:1.05rem;margin:0}
 .btn:hover{border-color:var(--accent)}
 .btn:focus-visible,.input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-.btn.small{min-height:36px;padding:6px 12px;font-size:.85rem}
+.btn.small{min-height:44px;padding:8px 14px;font-size:.88rem}
 .btn[disabled]{opacity:.55;cursor:not-allowed}
 .hint{color:var(--muted);font-size:.82rem;margin:6px 0 0}
 .err{color:var(--bad);font-size:.88rem;margin:8px 0 0;font-weight:600}
@@ -185,7 +185,7 @@ footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:8px}
         <li>This page reads the address history, checks each transaction with <code>/api/explorer/tx/&lt;id&gt;</code>, and adds the ones the checkpoint doesn't cover yet: final incoming in, final and pending outgoing out.</li>
         <li><b>Final</b> means 5 or more peer attestations, or covered by a 5/5-signed, chain-anchored checkpoint. <b>Pending</b> is on the ledger but not final yet. <b>Included</b> means the node accepted it into a block and it's waiting for attestations. <b>Not found</b> means the node has never seen that txid.</li>
         <li>Mining rewards credited after the checkpoint, and reward vesting, aren't in the public history, so a mining account can hold slightly more than shown and may not be able to send unvested rewards yet. The only definitive "can I send this?" check is a signed dry run with your own client (<code>node poa.mjs send … --dry</code> or <code>POST /api/submit?dry=1</code>). This page never asks for a key, so it can't do that.</li>
-        <li>Updates every 15 seconds while this tab is visible. Requests go only to <code>https://minepoa.com</code>, enforced by this page's Content-Security-Policy. Nothing is stored.</li>
+        <li>Updates every 15 seconds while this tab is visible. Requests go only to <code>https://minepoa.com</code>, enforced by this page's Content-Security-Policy. No browser storage or keys are kept (the public address stays in this tab's URL fragment).</li>
       </ul>
     </details>
   </section>
@@ -221,11 +221,15 @@ footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:8px}
     var raw = b58dec(s.slice(4));
     return !!raw && raw.length === 32;
   }
-  // A bare base58 string that decodes to 32 or 64 bytes is almost certainly a private key (seed).
+  // Reject bare 32/64-byte base58 seeds, hosted pk_ keys, Copy-both output, or wallet JSON snippets.
   function looksLikePrivkey(s) {
     if (typeof s !== 'string') return false;
     s = s.trim();
-    if (!s || s.slice(0, 4) === 'poa1' || s.length < 40) return false;
+    if (!s || isAddress(s)) return false;
+    if (/^pk_[A-Za-z0-9_-]{16,}$/.test(s)) return true;
+    if (/poa private key\s*:/i.test(s)) return true;
+    if (s.charAt(0) === '{' && s.indexOf('"pubkey"') !== -1 && s.indexOf('"address"') !== -1) return true;
+    if (s.slice(0, 4) === 'poa1' || s.length < 32 || s.length > 96) return false;
     var raw = b58dec(s);
     return !!raw && (raw.length === 32 || raw.length === 64);
   }
@@ -243,16 +247,56 @@ footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:8px}
     return (neg ? '-' : '') + String(v / 1000000n) + '.' + frac;
   }
 
-  // Status of one tx. `detail` is the /api/explorer/tx/<id> body, or {error} if the read node
-  // could not serve it (it answers "not in segments" briefly while it re-derives).
+  // Deduplicate explorer tx rows by id (minepoa can return the same txid multiple times).
+  function dedupeRows(list) {
+    var byId = Object.create(null), order = [];
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      if (!r || !r.id) continue;
+      var id = String(r.id);
+      var prev = byId[id];
+      if (!prev) { byId[id] = r; order.push(id); }
+      else {
+        byId[id] = {
+          id: id,
+          type: prev.type || r.type,
+          from_addr: prev.from_addr || r.from_addr,
+          to_addr: prev.to_addr || r.to_addr,
+          amount: prev.amount || r.amount,
+          epoch: prev.epoch != null ? prev.epoch : r.epoch,
+          ts: Math.max(Number(prev.ts) || 0, Number(r.ts) || 0) || prev.ts || r.ts,
+          atts: Math.max(Number(prev.atts) || 0, Number(r.atts) || 0),
+          final: Math.max(Number(prev.final) || 0, Number(r.final) || 0)
+        };
+      }
+    }
+    return order.map(function (id) { return byId[id]; });
+  }
+
+  // Status of one tx. `detail` is the /api/explorer/tx/<id> body, {error} if the lookup failed,
+  // or undefined if the tx wasn't checked individually. Only an explicit "not in segments" error
+  // (brand-new tx not yet indexed in historical segments) falls back to covered=false; rate limits,
+  // 5xx errors, or unchecked older rows get covered=null so they are never double-counted.
   function txStatus(row, detail) {
     if (detail && detail.checkpointed) return { state: 'final', via: 'checkpoint', height: detail.checkpointed.height, atts: row.atts || 0, covered: true };
     if (detail && detail.finality && detail.finality.via === 'checkpoint') return { state: 'final', via: 'checkpoint', height: detail.finality.height, atts: row.atts || 0, covered: true };
-    var src = detail && !detail.error ? detail : row;
+    var hasErr = !!(detail && detail.error);
+    var notInSeg = hasErr && /not in segments/i.test(String(detail.error));
+    var unchecked = detail === undefined;
+    var uncertain = unchecked || (hasErr && !notInSeg);
+    var src = detail && !hasErr ? detail : row;
     var atts = Number(src.atts) || 0;
-    var stale = !!(detail && detail.error);
-    if (Number(src.final) === 1) return { state: 'final', via: 'attestations', atts: atts, covered: false, stale: stale };
-    return { state: 'pending', atts: atts, need: K, covered: false, stale: stale };
+    var covered = uncertain ? null : false;
+    if (Number(src.final) === 1) {
+      var stF = { state: 'final', via: 'attestations', atts: atts, covered: covered, stale: hasErr };
+      if (unchecked) stF.unchecked = true;
+      if (uncertain) stF.uncertain = true;
+      return stF;
+    }
+    var stP = { state: 'pending', atts: atts, need: K, covered: covered, stale: hasErr };
+    if (unchecked) stP.unchecked = true;
+    if (uncertain) stP.uncertain = true;
+    return stP;
   }
 
   /* Pure derivation. addrResp = /api/explorer/address/<addr> body; details = {txid: detail}. */
@@ -262,11 +306,10 @@ footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:8px}
     if (cp === null) throw new Error('explorer returned no checkpoint balance');
     var cpHeight = addrResp.balance_as_of && addrResp.balance_as_of.checkpoint_height != null ? addrResp.balance_as_of.checkpoint_height : addrResp.checkpoint_height;
     var finalIn = 0n, finalOut = 0n, pendIn = 0n, pendOut = 0n, unknown = 0, catchingUp = false, lastTs = null;
-    var rows = (Array.isArray(addrResp.txs) ? addrResp.txs : []).slice().sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+    var rows = dedupeRows(Array.isArray(addrResp.txs) ? addrResp.txs : []).sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
     var txs = rows.map(function (r) {
-      var d = details[r.id];
+      var d = Object.prototype.hasOwnProperty.call(details, r.id) ? details[r.id] : undefined;
       var st = txStatus(r, d);
-      if (d === undefined) st.unchecked = true;
       if (st.stale) catchingUp = true;
       var amt = toMicros(r.amount);
       var dir = 'other';
@@ -276,17 +319,20 @@ footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:8px}
         else if (r.from_addr === address) dir = 'out';
       }
       if (r.ts && (lastTs === null || r.ts > lastTs)) lastTs = r.ts;
-      // Only txs the checkpoint does not cover change the balance. Unchecked rows are counted too
-      // (never assume coverage we could not confirm), and flagged.
-      if (!st.covered && (dir === 'in' || dir === 'out')) {
-        if (st.unchecked) unknown += 1;
-        if (dir === 'in') { if (st.state === 'final') finalIn += amt; else pendIn += amt; }
-        else { if (st.state === 'final') finalOut += amt; else pendOut += amt; }
+      // Only transfers confirmed NOT covered by the checkpoint change the balance.
+      // Unchecked older rows or rate-limited lookups (covered === null) are flagged instead of double-counted.
+      if (dir === 'in' || dir === 'out') {
+        if (st.covered === null) {
+          unknown += 1;
+        } else if (!st.covered) {
+          if (dir === 'in') { if (st.state === 'final') finalIn += amt; else pendIn += amt; }
+          else { if (st.state === 'final') finalOut += amt; else pendOut += amt; }
+        }
       }
       return {
         id: r.id, type: r.type, ts: r.ts || null, from: r.from_addr || '', to: r.to_addr || '', direction: dir,
         amount: amt === null ? null : fromMicros(amt), memo: d && typeof d.memo === 'string' ? d.memo : null,
-        status: st, inCheckpoint: !!st.covered
+        status: st, inCheckpoint: st.covered === true
       };
     });
     var current = cp + finalIn - finalOut;
@@ -309,46 +355,86 @@ footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:8px}
 
   function NetError(kind, message, extra) { var e = new Error(message); e.kind = kind; if (extra) for (var k in extra) e[k] = extra[k]; return e; }
 
-  async function getJson(fetchFn, url, timeoutMs) {
+  async function getJson(fetchFn, url, timeoutMs, extSignal) {
     var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    var abortedByExt = false;
+    var onExt = function () { abortedByExt = true; if (ctl) ctl.abort(); };
+    if (extSignal) {
+      if (extSignal.aborted) throw NetError('aborted', 'Request cancelled');
+      if (typeof extSignal.addEventListener === 'function') extSignal.addEventListener('abort', onExt, { once: true });
+    }
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, timeoutMs || 12000) : 0;
     var resp;
     try { resp = await fetchFn(url, { method: 'GET', headers: { Accept: 'application/json' }, signal: ctl ? ctl.signal : undefined, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' }); }
-    catch (e) { throw NetError(e && e.name === 'AbortError' ? 'timeout' : 'network', 'Could not reach minepoa.com'); }
-    finally { if (timer) clearTimeout(timer); }
+    catch (e) {
+      if (abortedByExt) throw NetError('aborted', 'Request cancelled');
+      throw NetError(e && e.name === 'AbortError' ? 'timeout' : 'network', 'Could not reach minepoa.com');
+    }
+    finally {
+      if (timer) clearTimeout(timer);
+      if (extSignal && typeof extSignal.removeEventListener === 'function') extSignal.removeEventListener('abort', onExt);
+    }
     var body = null;
     try { body = await resp.json(); } catch (e) { body = null; }
     return { status: resp.status, ok: resp.ok, body: body };
   }
 
+  function sleep(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+
   function makeChecker(opts) {
     opts = opts || {};
     var fetchFn = opts.fetch, node = String(opts.node || 'https://minepoa.com').replace(/\/+$/, '');
-    var maxDetails = opts.maxDetails || 60, conc = opts.concurrency || 4, timeoutMs = opts.timeoutMs || 12000;
-    var covered = {}; // txid -> detail; checkpoint coverage is permanent, so these are never refetched
+    var maxDetails = opts.maxDetails || 60, conc = opts.concurrency || 2, timeoutMs = opts.timeoutMs || 12000;
+    var retryDelayMs = opts.retryDelayMs != null ? opts.retryDelayMs : 800;
+    var covered = Object.create(null), coveredCount = 0; // txid -> detail; checkpoint coverage is permanent
 
-    async function detailFor(id) {
+    function cacheCovered(id, body) {
+      if (!covered[id]) {
+        if (coveredCount >= 2000) { covered = Object.create(null); coveredCount = 0; }
+        coveredCount += 1;
+      }
+      covered[id] = body;
+    }
+
+    async function detailFor(id, signal) {
       if (covered[id]) return covered[id];
-      var r = await getJson(fetchFn, node + '/api/explorer/tx/' + encodeURIComponent(id), timeoutMs);
+      var url = node + '/api/explorer/tx/' + encodeURIComponent(id);
+      var r;
+      try { r = await getJson(fetchFn, url, timeoutMs, signal); }
+      catch (e) { if (e.kind === 'aborted') throw e; return { error: e.kind || 'network' }; }
+      if (r.status === 429 || r.status === 503) {
+        if (retryDelayMs > 0) await sleep(retryDelayMs);
+        try { r = await getJson(fetchFn, url, timeoutMs, signal); }
+        catch (e) { if (e.kind === 'aborted') throw e; return { error: e.kind || 'network' }; }
+      }
       if (r.ok && r.body && !r.body.error) {
-        if (r.body.checkpointed || (r.body.finality && r.body.finality.via === 'checkpoint')) covered[id] = r.body;
+        if (r.body.checkpointed || (r.body.finality && r.body.finality.via === 'checkpoint')) cacheCovered(id, r.body);
         return r.body;
       }
       return { error: (r.body && r.body.error) || ('HTTP ' + r.status) };
     }
 
-    async function check(address) {
+    async function check(address, signal) {
       if (!isAddress(address)) throw NetError('invalid', 'Not a valid poa1 address');
-      var r = await getJson(fetchFn, node + '/api/explorer/address/' + encodeURIComponent(address) + '?sort=new', timeoutMs);
+      var r = await getJson(fetchFn, node + '/api/explorer/address/' + encodeURIComponent(address) + '?sort=new', timeoutMs, signal);
       if (r.status === 503 || r.status === 429 || (r.body && /busy|segments|halted/i.test(String(r.body.error || '')))) {
         throw NetError('busy', 'The ledger is catching up. Retrying shortly.', { retryAfter: (r.body && r.body.retry_after_seconds) || 15 });
       }
       if (!r.ok || !r.body || r.body.error || r.body.balance === undefined) throw NetError('bad', (r.body && r.body.error) || ('Explorer answered HTTP ' + r.status));
-      var rows = (r.body.txs || []).slice().sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
-      var ids = [], details = {};
-      for (var i = 0; i < rows.length && ids.length < maxDetails; i++) ids.push(rows[i].id);
-      var idx = 0;
-      async function worker() { while (idx < ids.length) { var id = ids[idx++]; details[id] = await detailFor(id); } }
+      var rows = dedupeRows(Array.isArray(r.body.txs) ? r.body.txs : []).sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+      // Prioritize unique balance-affecting transfers first, then remaining unique rows up to maxDetails.
+      var priority = [], rest = [], seen = Object.create(null);
+      for (var i = 0; i < rows.length; i++) {
+        var row = rows[i];
+        if (!row.id || seen[row.id]) continue;
+        seen[row.id] = true;
+        var amt = toMicros(row.amount);
+        var affectsBal = amt !== null && amt > 0n && row.from_addr !== row.to_addr && (row.from_addr === address || row.to_addr === address);
+        if (affectsBal) priority.push(row.id); else rest.push(row.id);
+      }
+      var ids = priority.concat(rest).slice(0, maxDetails);
+      var details = Object.create(null), idx = 0;
+      async function worker() { while (idx < ids.length) { var id = ids[idx++]; details[id] = await detailFor(id, signal); } }
       var ws = []; for (i = 0; i < Math.min(conc, ids.length); i++) ws.push(worker());
       await Promise.all(ws);
       var out = derive(address, r.body, details);
@@ -357,35 +443,59 @@ footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:8px}
     }
 
     // Track one txid (for example a transfer you just sent) even before it shows in the address list.
-    async function watchTx(txid) {
+    async function watchTx(txid, signal) {
       if (!/^[0-9a-f]{64}$/.test(String(txid || ''))) throw NetError('invalid', 'A txid is 64 hex characters');
       var res = await Promise.all([
-        getJson(fetchFn, node + '/api/receipt/' + txid, timeoutMs),
-        getJson(fetchFn, node + '/api/explorer/tx/' + txid, timeoutMs)
+        getJson(fetchFn, node + '/api/receipt/' + txid, timeoutMs, signal),
+        getJson(fetchFn, node + '/api/explorer/tx/' + txid, timeoutMs, signal)
       ]);
       var rc = res[0], ex = res[1];
-      var receipt = rc.ok && rc.body && !rc.body.error ? rc.body : null;
+      var receipt = rc.ok && rc.body && (rc.body.status || !rc.body.error) ? rc.body : null;
       var detail = ex.ok && ex.body && !ex.body.error ? ex.body : null;
+      var rcBusy = !receipt && (rc.status === 429 || rc.status === 503 || rc.status >= 500);
+      var exBusy = !detail && (ex.status === 429 || ex.status === 503 || ex.status >= 500);
+      if (!receipt && !detail && (rcBusy || exBusy)) {
+        var ra = (rc.body && rc.body.retry_after_seconds) || (ex.body && ex.body.retry_after_seconds) || 15;
+        throw NetError('busy', 'minepoa.com is busy or rate-limiting lookups. Retrying shortly (do not resend).', { retryAfter: ra });
+      }
       var rstat = receipt ? String(receipt.status || '').toLowerCase() : '';
-      var state;
-      if (detail) state = txStatus(detail, detail).state; // 'final' or 'pending'
-      else if (/reject|invalid|fail|drop|expire/.test(rstat)) state = 'failed';
-      else if (receipt) state = rstat === 'included' ? 'included' : 'pending';
-      else state = 'notfound';
+      var state, via = null;
+      if (detail) {
+        var ds = txStatus(detail, detail);
+        state = ds.state;
+        via = ds.via || null;
+      } else if (/reject|invalid|fail|drop|expire/.test(rstat)) {
+        state = 'failed';
+      } else if (receipt && receipt.checkpoint_covered) {
+        state = 'final';
+        via = 'checkpoint';
+      } else if (receipt) {
+        state = rstat === 'included' ? 'included' : 'pending';
+      } else {
+        state = 'notfound';
+      }
       return {
-        id: txid, state: state, receiptStatus: rstat || null, height: receipt && receipt.height != null ? receipt.height : null,
+        id: txid, state: state, via: via, receiptStatus: rstat || null,
+        height: receipt && receipt.height != null ? receipt.height : null,
         atts: detail ? Number(detail.atts) || 0 : null,
         checkpointHeight: detail && detail.checkpointed ? detail.checkpointed.height : null,
-        type: detail ? detail.type : null, from: detail ? detail.from_addr : null, to: detail ? detail.to_addr : null,
-        amount: detail ? detail.amount : null, memo: detail && typeof detail.memo === 'string' ? detail.memo : null,
-        reason: !detail && !receipt ? ((rc.body && rc.body.error) || (ex.body && ex.body.error) || null) : null
+        checkpointCovered: !!(receipt && receipt.checkpoint_covered) || !!(detail && detail.checkpointed),
+        type: (detail && detail.type) || (receipt && receipt.type) || null,
+        from: (detail && detail.from_addr) || (receipt && receipt.from) || null,
+        to: detail ? detail.to_addr : null,
+        amount: detail ? detail.amount : null,
+        memo: detail && typeof detail.memo === 'string' ? detail.memo : null,
+        code: receipt && receipt.code ? String(receipt.code) : null,
+        hint: receipt && receipt.hint ? String(receipt.hint) : null,
+        reason: state === 'failed' ? ((receipt && (receipt.error || receipt.code)) || null) :
+          (!detail && !receipt ? ((rc.body && rc.body.error) || (ex.body && ex.body.error) || null) : null)
       };
     }
     return { check: check, watchTx: watchTx };
   }
 
   root.PoaBalance = Object.freeze({ K: K, b58dec: b58dec, isAddress: isAddress, looksLikePrivkey: looksLikePrivkey,
-    toMicros: toMicros, fromMicros: fromMicros, txStatus: txStatus, derive: derive, makeChecker: makeChecker });
+    toMicros: toMicros, fromMicros: fromMicros, dedupeRows: dedupeRows, txStatus: txStatus, derive: derive, makeChecker: makeChecker });
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 </script>
 <script id="poa-balance-ui">
@@ -395,7 +505,10 @@ footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:8px}
   var $ = function (id) { return document.getElementById(id); };
   var checker = B.makeChecker({ fetch: window.fetch.bind(window), node: NODE });
   var addr = null, last = null, lastAt = 0, timer = 0, ticker = 0, paused = false, inflight = false, netState = 'info';
-  var watchId = null, watchTimer = 0;
+  var activeAbort = null, reqGen = 0;
+  var watchId = null, watchTimer = 0, watchMisses = 0, watchGen = 0;
+
+  function safeDecode(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function fmt(s) {
@@ -436,10 +549,11 @@ footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:8px}
     var b = el('span', 'badge');
     if (st.state === 'final') {
       b.className += ' final';
-      b.textContent = st.via === 'checkpoint' ? '✓ Final · checkpoint h' + st.height : '✓ Final · ' + st.atts + ' confirmations';
+      b.textContent = st.via === 'checkpoint' ? (st.height != null ? '✓ Final · checkpoint h' + st.height : '✓ Final · checkpoint') : '✓ Final · ' + st.atts + ' confirmations';
     } else if (st.state === 'pending') {
       b.className += ' pending'; b.textContent = '⏳ Pending · ' + Math.min(st.atts, st.need || 5) + '/' + (st.need || 5);
     } else if (st.state === 'included') { b.className += ' included'; b.textContent = '◔ Included'; }
+    else if (st.state === 'busy') { b.className += ' pending'; b.textContent = '⏳ Catching up'; }
     else if (st.state === 'failed') { b.className += ' failed'; b.textContent = '✕ Failed'; }
     else { b.className += ' notfound'; b.textContent = '? Not found'; }
     return b;
@@ -462,8 +576,8 @@ footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:8px}
     var notes = [];
     if (r.pendingCount) notes.push('⏳ ' + r.pendingCount + ' pending transaction' + (r.pendingCount > 1 ? 's' : '') + '. Numbers update as attestations arrive.');
     if (r.catchingUp) notes.push('⏳ The explorer is catching up on some transactions; their status may be a little behind. Retrying automatically.');
-    if (r.unverifiedCoverage) notes.push('ℹ️ ' + r.unverifiedCoverage + ' older transaction(s) weren\'t checked individually.');
-    if (r.truncated) notes.push('ℹ️ Long history: only the newest transactions were checked against the checkpoint.');
+    if (r.unverifiedCoverage) notes.push('⚠️ ' + r.unverifiedCoverage + ' transfer(s) could not be checked against the checkpoint and were excluded from the delta to avoid double-counting. Refresh shortly.');
+    if (r.truncated) notes.push('ℹ️ Long history: only the newest transactions were checked individually against the checkpoint.');
     if (!r.txs.length) notes.push('ℹ️ No transactions yet. A new address shows up once it receives POA or joins.');
     notes.forEach(function (t) { flags.appendChild(el('li', '', t)); });
 
@@ -478,9 +592,10 @@ footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:8px}
       var label = t.direction === 'in' ? 'Received from ' + short(t.from) : t.direction === 'out' ? 'Sent to ' + short(t.to) : t.direction === 'self' ? 'To self' : (t.type || 'activity');
       main.appendChild(el('div', 't1', label));
       var t2 = el('div', 't2');
-      var a = el('a', '', t.id.slice(0, 12) + '…'); a.href = NODE + '/api/explorer/tx/' + t.id; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      var a = el('a', '', t.id.slice(0, 12) + '…'); a.href = NODE + '/api/explorer/tx/' + encodeURIComponent(t.id); a.target = '_blank'; a.rel = 'noopener noreferrer';
       t2.appendChild(a);
-      t2.appendChild(document.createTextNode(' · ' + when(t.ts) + (t.memo ? ' · ' + t.memo : '') + (t.inCheckpoint ? '' : ' · after checkpoint')));
+      var covNote = t.inCheckpoint ? '' : t.status.covered === null ? ' · checkpoint status unverified' : ' · after checkpoint';
+      t2.appendChild(document.createTextNode(' · ' + when(t.ts) + (t.memo ? ' · ' + t.memo : '') + covNote));
       main.appendChild(t2);
       li.appendChild(main);
       var side = el('div', 'side');
@@ -504,20 +619,26 @@ footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:8px}
     if (!addr || paused || document.hidden) return;
     timer = setTimeout(refresh, ms == null ? POLL_MS : ms);
   }
-  async function refresh() {
-    if (!addr || inflight) return;
+  async function refresh(force) {
+    if (!addr) return;
+    if (inflight && !force) return;
     if (navigator.onLine === false) { offlineNotice(); clearResult(); lastAt = 0; tick(); return; }
+    if (activeAbort) { try { activeAbort.abort(); } catch (e) {} activeAbort = null; }
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    activeAbort = ctl;
+    var gen = ++reqGen;
     inflight = true; $('refresh').disabled = true;
     var want = addr;
     try {
-      var r = await checker.check(want);
-      if (want !== addr) return;
+      var r = await checker.check(want, ctl ? ctl.signal : undefined);
+      if (gen !== reqGen || want !== addr) return;
+      $('addr-err').textContent = '';
       last = r; lastAt = Date.now();
       setNet('live', 'Live', 'Connected to minepoa.com. Balances refresh every 15 s while this tab is open.');
       render(r);
       schedule();
     } catch (e) {
-      if (want !== addr) return;
+      if (e.kind === 'aborted' || gen !== reqGen || want !== addr) return;
       if (e.kind === 'network' || e.kind === 'timeout') {
         if (navigator.onLine === false) offlineNotice();
         else setNet('offline', "Can't reach minepoa.com", 'Check your internet connection. Nothing is shown rather than old numbers. Retrying every 15 s.');
@@ -530,7 +651,9 @@ footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:8px}
         $('addr-err').textContent = e.message || 'Something went wrong.';
         clearResult(); schedule();
       }
-    } finally { inflight = false; $('refresh').disabled = false; tick(); }
+    } finally {
+      if (gen === reqGen) { inflight = false; activeAbort = null; $('refresh').disabled = false; tick(); }
+    }
   }
 
   function start(a) {
@@ -540,13 +663,14 @@ footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:8px}
     if (B.looksLikePrivkey(a)) {
       input.value = ''; input.setAttribute('aria-invalid', 'true');
       err.textContent = "That looks like a private key, not an address. It was cleared and not sent anywhere. Paste the poa1… address instead, and treat that key as exposed if you shared it.";
+      try { if (location.hash || location.search) history.replaceState(null, '', location.pathname); } catch (e) {}
       return;
     }
     if (!B.isAddress(a)) { input.setAttribute('aria-invalid', 'true'); err.textContent = 'Enter a poa1… address (poa1 + base58 of a 32-byte public key).'; return; }
     if (a !== addr) { clearResult(); lastAt = 0; }
     addr = a;
     try { history.replaceState(null, '', '#' + a); } catch (e) { /* file:// or sandboxed */ }
-    refresh();
+    refresh(true);
   }
 
   function renderWatch(w) {
@@ -558,12 +682,19 @@ footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:8px}
     var bits = [];
     if (w.height != null) bits.push('block height ' + w.height);
     if (w.checkpointHeight != null) bits.push('in checkpoint h' + w.checkpointHeight);
+    else if (w.checkpointCovered) bits.push('covered by signed checkpoint');
     if (w.memo) bits.push(w.memo);
+    if (w.state === 'failed') {
+      if (w.code) bits.push('code: ' + w.code);
+      if (w.reason && w.reason !== w.code) bits.push(w.reason);
+      if (w.hint) bits.push(w.hint);
+    }
+    if (w.state === 'busy') bits.push(w.reason || 'minepoa.com is busy or rate-limiting lookups. Retrying automatically (do not resend).');
     if (w.state === 'notfound') bits.push('The node has never seen this txid. If you just sent it, wait a few seconds; if it stays missing, it didn\'t land.');
     main.appendChild(el('div', 't2', bits.join(' · ') || ' '));
     box.appendChild(main);
     var side = el('div', 'side');
-    side.appendChild(badgeFor(w.state === 'final' ? { state: 'final', via: w.checkpointHeight != null ? 'checkpoint' : 'attestations', height: w.checkpointHeight, atts: w.atts } :
+    side.appendChild(badgeFor(w.state === 'final' ? { state: 'final', via: (w.checkpointHeight != null || w.checkpointCovered) ? 'checkpoint' : 'attestations', height: w.checkpointHeight, atts: w.atts } :
       w.state === 'pending' ? { state: 'pending', atts: w.atts || 0, need: B.K } : { state: w.state }));
     box.appendChild(side);
     out.appendChild(box);
@@ -572,31 +703,58 @@ footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:8px}
     clearTimeout(watchTimer);
     if (!watchId) return;
     if (navigator.onLine === false) { offlineNotice(); $('wout').textContent = ''; watchTimer = setTimeout(pollWatch, POLL_MS); return; }
+    var want = watchId, gen = ++watchGen;
     try {
-      var w = await checker.watchTx(watchId);
+      var w = await checker.watchTx(want);
+      if (gen !== watchGen || want !== watchId) return;
+      $('w-err').textContent = '';
       renderWatch(w);
-      if (w.state !== 'final' && w.state !== 'failed' && !document.hidden) watchTimer = setTimeout(pollWatch, 10000);
+      if (w.state === 'notfound') {
+        watchMisses += 1;
+        if (watchMisses < 12 && !document.hidden) watchTimer = setTimeout(pollWatch, Math.min(60000, 10000 * Math.pow(2, Math.min(watchMisses - 1, 3))));
+      } else {
+        watchMisses = 0;
+        if (w.state !== 'final' && w.state !== 'failed' && !document.hidden) watchTimer = setTimeout(pollWatch, 10000);
+      }
     } catch (e) {
-      $('w-err').textContent = e.kind === 'invalid' ? e.message : "Can't reach minepoa.com right now. Retrying.";
-      if (e.kind !== 'invalid') watchTimer = setTimeout(pollWatch, POLL_MS);
+      if (gen !== watchGen || want !== watchId) return;
+      if (e.kind === 'busy') {
+        $('w-err').textContent = '';
+        renderWatch({ id: want, state: 'busy', reason: e.message });
+        if (!document.hidden) watchTimer = setTimeout(pollWatch, Math.min(60, Math.max(5, Number(e.retryAfter) || 15)) * 1000);
+      } else {
+        $('w-err').textContent = e.kind === 'invalid' ? e.message : "Can't reach minepoa.com right now. Retrying.";
+        if (e.kind !== 'invalid' && !document.hidden) watchTimer = setTimeout(pollWatch, POLL_MS);
+      }
     }
+  }
+
+  function guardWtxInput(raw) {
+    if (B.looksLikePrivkey(raw)) {
+      $('wtx').value = '';
+      $('w-err').textContent = 'That looks like a private key. It was cleared and not sent.';
+      return true;
+    }
+    return false;
   }
 
   $('form').addEventListener('submit', function (ev) { ev.preventDefault(); start($('addr').value); });
   $('addr').addEventListener('input', function () {
     if (B.looksLikePrivkey(this.value)) start(this.value);
   });
+  $('wtx').addEventListener('input', function () { guardWtxInput(this.value); });
   $('wform').addEventListener('submit', function (ev) {
     ev.preventDefault();
-    var v = $('wtx').value.trim().toLowerCase(); $('w-err').textContent = '';
-    if (B.looksLikePrivkey(v)) { $('wtx').value = ''; $('w-err').textContent = 'That looks like a private key. It was cleared and not sent.'; return; }
+    var raw = $('wtx').value.trim(); $('w-err').textContent = '';
+    if (guardWtxInput(raw)) return;
+    var v = raw.toLowerCase();
     if (!/^[0-9a-f]{64}$/.test(v)) { $('w-err').textContent = 'A txid is 64 hex characters.'; return; }
-    watchId = v; pollWatch();
+    watchId = v; watchMisses = 0; pollWatch();
   });
-  $('refresh').addEventListener('click', function () { clearTimeout(timer); refresh(); });
+  $('refresh').addEventListener('click', function () { clearTimeout(timer); refresh(true); });
   $('pause').addEventListener('click', function () {
     paused = !paused; this.textContent = paused ? 'Resume' : 'Pause'; this.setAttribute('aria-pressed', paused ? 'true' : 'false');
-    if (paused) clearTimeout(timer); else refresh();
+    if (paused) clearTimeout(timer); else refresh(true);
     tick();
   });
   document.addEventListener('visibilitychange', function () {
@@ -604,15 +762,15 @@ footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:8px}
     else { if (addr && !paused) refresh(); if (watchId) pollWatch(); }
   });
   window.addEventListener('offline', function () { offlineNotice(); clearResult(); lastAt = 0; tick(); });
-  window.addEventListener('online', function () { infoNotice(); if (addr) refresh(); if (watchId) pollWatch(); });
+  window.addEventListener('online', function () { infoNotice(); if (addr) refresh(true); if (watchId) pollWatch(); });
 
   window.addEventListener('hashchange', function () {
-    var h = decodeURIComponent((location.hash || '').replace(/^#/, '')).trim();
+    var h = safeDecode((location.hash || '').replace(/^#/, '')).trim();
     if (h && h !== addr) { $('addr').value = h; start(h); }
   });
   ticker = setInterval(tick, 1000);
-  var initial = decodeURIComponent((location.hash || '').replace(/^#/, ''));
-  var q = /[?&]address=([^&#]+)/.exec(location.search); if (!initial && q) initial = decodeURIComponent(q[1]);
+  var initial = safeDecode((location.hash || '').replace(/^#/, ''));
+  var q = /[?&]address=([^&#]+)/.exec(location.search); if (!initial && q) initial = safeDecode(q[1]);
   if (navigator.onLine === false) offlineNotice();
   if (initial) { $('addr').value = initial; start(initial); }
   document.documentElement.setAttribute('data-ready', 'true');

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BQwO29OXq8IuC/C5I5o5rSs38jwuOoJ6yHbuTRpoiCA=' 'sha256-tswr/XUMfN/mLCCca3Bej2wMkMDSFet1HfnXrVPjNNY='; style-src 'sha256-qua34b8IXrJ3z3y8J3GaaIvIanjk2MxI8mqoeslgrAs='; img-src data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FOas44o2SqGgEGRSutx6ugtVE0U7uwT9AuGW74pGlOg=' 'sha256-t6ku/U/qa7ss8OzsUFSSuL2xfAVLe/XfkzxDu0ZCPNo='; style-src 'sha256-nn2QyUtMzpyBzbMqEK6wAzkSeOfQ85tRndaghMUaLAk='; img-src data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
@@ -73,6 +73,7 @@ code{font-family:var(--mono);font-size:.9em;overflow-wrap:anywhere}
 footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:8px}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .offscreen{position:fixed;top:0;left:-9999px;width:1px;height:1px;opacity:0}
+[hidden]{display:none!important}
 dialog{border:1px solid var(--line);border-radius:var(--radius);background:var(--card);color:var(--ink);width:min(560px,calc(100vw - 32px));padding:20px;box-shadow:var(--shadow)}
 dialog::backdrop{background:rgba(10,10,25,.55)}
 dialog textarea{width:100%;min-height:110px;font-family:var(--mono);font-size:.9rem;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--ink);resize:vertical}
@@ -99,6 +100,7 @@ dialog p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
     <div class="status" role="status" aria-live="polite">
       <span class="pill ok" id="pill-net" title="Content-Security-Policy: default-src 'none'; connect-src 'none'">✓ Network blocked by this page</span>
       <span class="pill" id="pill-online" data-online="unknown">Checking connection…</span>
+      <span class="pill warn" id="pill-frame" hidden>⚠ Embedded in a frame: open directly or from a saved offline copy</span>
     </div>
 
     <section class="group" aria-labelledby="addr-label">
@@ -203,7 +205,8 @@ dialog p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
       h[4] = (h[4] + e) & M64; h[5] = (h[5] + f) & M64; h[6] = (h[6] + g) & M64; h[7] = (h[7] + hh) & M64;
     }
     var out = new Uint8Array(64);
-    for (i = 0; i < 8; i++) for (j = 0; j < 8; j++) out[i * 8 + j] = Number((h[i] >> BigInt(56 - 8 * j)) & 0xffn);
+    for (var i = 0; i < 8; i++) for (var j = 0; j < 8; j++) out[i * 8 + j] = Number((h[i] >> BigInt(56 - 8 * j)) & 0xffn);
+    buf.fill(0);
     return out;
   }
   // ed25519 (RFC 8032) over GF(2^255 - 19), twisted Edwards a = -1, extended coordinates
@@ -295,7 +298,7 @@ dialog p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
   var $ = function (id) { return document.getElementById(id); };
   var addrEl = $('address'), keyEl = $('privkey'), revealBtn = $('reveal'), live = $('live'), hint = $('key-hint');
   var SHAPES = '●◆▲■', MASK_LEN = 24, AUTO_HIDE_MS = 30000;
-  var current = null, revealed = false, hideTimer = 0;
+  var current = null, revealed = false, hideTimer = 0, manualTimer = 0, lastBlobUrl = null, blobTimer = 0;
   // Saved copies opened from file:// have no check.html beside them, so link to the hosted checker.
   var CHECK_PAGE = location.protocol === 'file:' ? 'https://maximusmaximus.github.io/poa-keygen/check.html' : 'check.html';
 
@@ -349,8 +352,11 @@ dialog p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
     ta.value = text;
     if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
     ta.focus(); ta.select();
+    clearTimeout(manualTimer);
+    manualTimer = setTimeout(closeManual, AUTO_HIDE_MS);
   }
   function closeManual() {
+    clearTimeout(manualTimer);
     var dlg = $('manual'); $('manual-text').value = '';
     if (dlg.open) { if (typeof dlg.close === 'function') dlg.close(); else dlg.removeAttribute('open'); }
   }
@@ -371,13 +377,19 @@ dialog p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
   }
   function bothText() { return 'PoA address: ' + current.address + '\nPoA private key: ' + current.privkey; }
 
+  function revokeBlob() {
+    clearTimeout(blobTimer);
+    if (lastBlobUrl) { URL.revokeObjectURL(lastBlobUrl); lastBlobUrl = null; }
+  }
   function download(btn) {
+    revokeBlob();
     var wallet = { version: 1, address: current.address, pubkey: current.pubkey, privkey: current.privkey, created: current.created, invited_by: null };
     var blob = new Blob([JSON.stringify(wallet, null, 2) + '\n'], { type: 'application/json' });
     var url = URL.createObjectURL(blob), a = document.createElement('a');
+    lastBlobUrl = url;
     a.href = url; a.download = 'wallet.json'; a.rel = 'noopener'; a.className = 'offscreen';
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    blobTimer = setTimeout(revokeBlob, 60000);
     flash(btn, 'Saved'); announce('wallet.json saved. Keep it offline.');
   }
 
@@ -395,12 +407,13 @@ dialog p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
   $('generate').addEventListener('click', function () { generate(); announce('New key pair generated. Private key is hidden.'); });
   $('download').addEventListener('click', function () { download(this); });
   $('manual-close').addEventListener('click', closeManual);
-  $('manual').addEventListener('close', function () { $('manual-text').value = ''; });
+  $('manual').addEventListener('close', function () { clearTimeout(manualTimer); $('manual-text').value = ''; });
   document.addEventListener('visibilitychange', function () { if (document.hidden) { setRevealed(false); closeManual(); } });
-  window.addEventListener('pagehide', function () { setRevealed(false); closeManual(); });
+  window.addEventListener('pagehide', function () { setRevealed(false); closeManual(); revokeBlob(); });
   window.addEventListener('online', updateOnline);
   window.addEventListener('offline', updateOnline);
 
+  try { if (window.top !== window.self) $('pill-frame').hidden = false; } catch (e) { $('pill-frame').hidden = false; }
   updateOnline();
   generate();
   document.documentElement.setAttribute('data-ready', 'true');

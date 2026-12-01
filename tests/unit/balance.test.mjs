@@ -18,8 +18,12 @@ test('address validation and private-key detection', () => {
   assert.equal(B.isAddress(me), true);
   assert.equal(B.isAddress('poa1notvalid'), false);
   assert.equal(B.isAddress(me.slice(4)), false);
-  const priv = K.generate(webcrypto).privkey;
-  assert.equal(B.looksLikePrivkey(priv), true);
+  const pair = K.generate(webcrypto);
+  assert.equal(B.looksLikePrivkey(pair.privkey), true);
+  assert.equal(B.looksLikePrivkey('1'.repeat(32)), true, '32-byte all-zero base58 seed');
+  assert.equal(B.looksLikePrivkey('pk_abcdef1234567890abcdef'), true, 'hosted pk_ API key');
+  assert.equal(B.looksLikePrivkey(`PoA address: ${pair.address}\nPoA private key: ${pair.privkey}`), true, 'Copy both output');
+  assert.equal(B.looksLikePrivkey(JSON.stringify({ version: 1, address: pair.address, pubkey: pair.pubkey })), true, 'wallet.json paste');
   assert.equal(B.looksLikePrivkey(me), false);
   assert.equal(B.looksLikePrivkey('a'.repeat(64)), false, 'a txid is not a key');
 });
@@ -124,20 +128,70 @@ test('checker: busy / offline / invalid map to distinct error kinds', async () =
   await assert.rejects(off.check('poa1nope'), e => e.kind === 'invalid');
 });
 
-test('watchTx: not found, included, pending, final', async () => {
+test('duplicate explorer tx rows are deduplicated and never double-counted', () => {
+  const dup = row('d1', me, them, '600.000000', 1, 8, 5000);
+  const dupPending = row('d1', me, them, '600.000000', 0, 2, 5000);
+  const r = B.derive(me, resp('1000.000000', [dupPending, dup]), { ['d1'.padEnd(64, '0')]: open(8, 1) });
+  assert.equal(r.txs.length, 1);
+  assert.equal(r.current, '400.000000');
+  assert.equal(r.sinceCheckpoint.finalOut, '600.000000');
+});
+
+test('unchecked older rows and 429/5xx detail errors are NOT double-counted into the balance', () => {
+  const txs = [row('u1', me, them, '600.000000', 1, 8, 2000), row('e1', them, me, '250.000000', 1, 8, 1000)];
+  const r = B.derive(me, resp('3307.901436', txs), { ['e1'.padEnd(64, '0')]: { error: 'HTTP 429' } });
+  assert.equal(r.current, '3307.901436');
+  assert.equal(r.spendable, '3307.901436');
+  assert.equal(r.unverifiedCoverage, 2);
+  assert.equal(r.catchingUp, true);
+  assert.equal(r.txs[0].status.covered, null);
+  assert.equal(r.txs[1].status.covered, null);
+});
+
+test('checker prioritizes non-self transfers over self-transfers, deduplicates, and retries HTTP 429', async () => {
+  const log = [];
+  let hits = 0;
+  const selfTxs = Array.from({ length: 5 }, (_, i) => row(`s${i}`, me, me, '0.000001', 1, 8, 9000 - i));
+  const outTx = row('o9', me, them, '600.000000', 1, 8, 1000);
+  const fetch = fakeFetch(url => {
+    if (url.includes('/api/explorer/address/')) return { body: resp('3307.901436', [...selfTxs, ...selfTxs, outTx, outTx]) };
+    if (url.endsWith(outTx.id)) {
+      hits += 1;
+      if (hits === 1) return { status: 429, body: { error: 'rate limit' } };
+      return { body: { id: outTx.id, final: 1, atts: 8, checkpointed: { height: 30618 } } };
+    }
+    return { body: { final: 1, atts: 8, checkpointed: { height: 30618 } } };
+  }, log);
+  const c = B.makeChecker({ fetch, maxDetails: 2, retryDelayMs: 0 });
+  const r = await c.check(me);
+  assert.equal(r.txs.length, 6, 'deduplicated to 5 self + 1 out');
+  assert.equal(r.current, '3307.901436', 'retried 429 and confirmed checkpoint coverage');
+  assert.equal(r.unverifiedCoverage, 0);
+  assert.equal(hits, 2);
+});
+
+test('watchTx: not found, included, pending, final, checkpoint_covered, rejected hints, and 503/429 busy', async () => {
   const id = 'c'.repeat(64);
   const mk = (receipt, detail) => B.makeChecker({ fetch: fakeFetch(url => url.includes('/receipt/') ? receipt : detail) });
   const nf = { status: 404, body: { error: 'unknown txid' } };
   assert.equal((await mk(nf, { status: 404, body: { error: 'not in segments' } }).watchTx(id)).state, 'notfound');
   assert.equal((await mk({ body: { status: 'included', height: 5 } }, { status: 404, body: { error: 'not in segments' } }).watchTx(id)).state, 'included');
-  assert.equal((await mk({ body: { status: 'rejected' } }, nf).watchTx(id)).state, 'failed');
+  const cpReceipt = await mk({ body: { status: 'included', checkpoint_covered: true } }, nf).watchTx(id);
+  assert.equal(cpReceipt.state, 'final');
+  assert.equal(cpReceipt.checkpointCovered, true);
+  const rej = await mk({ body: { status: 'rejected', code: 'nonce_slot_used', error: 'nonce already used', hint: 'rebuild with next_nonce' } }, nf).watchTx(id);
+  assert.equal(rej.state, 'failed');
+  assert.equal(rej.code, 'nonce_slot_used');
+  assert.equal(rej.hint, 'rebuild with next_nonce');
   assert.equal((await mk({ body: { status: 'included', height: 5 } }, { body: { final: 0, atts: 2 } }).watchTx(id)).state, 'pending');
   const f = await mk({ body: { status: 'included', height: 5 } }, { body: { final: 1, atts: 40, amount: '1.000000', memo: 'm' } }).watchTx(id);
   assert.equal(f.state, 'final'); assert.equal(f.height, 5); assert.equal(f.memo, 'm');
+  await assert.rejects(mk({ status: 503, body: { error: 'origin busy', retry_after_seconds: 30 } }, { status: 503, body: { error: 'busy' } }).watchTx(id), e => e.kind === 'busy' && e.retryAfter === 30);
+  await assert.rejects(mk({ status: 429, body: { error: 'rate limited' } }, nf).watchTx(id), e => e.kind === 'busy');
   await assert.rejects(mk(nf, nf).watchTx('nope'), e => e.kind === 'invalid');
 });
 
-test('live read-only cross-check against minepoa.com (skipped offline or with POA_LIVE=0)', { skip: process.env.POA_LIVE === '0' }, async (t) => {
+test('live read-only cross-check against minepoa.com (skipped offline or with POA_LIVE=0)', { skip: process.env.POA_LIVE === '0' || !!process.env.POA_SKIP_LIVE }, async (t) => {
   const c = B.makeChecker({ fetch: globalThis.fetch });
   let r;
   try { r = await c.check('poa1AawXL4JWT5RCaAumBR679mWsuNMS7NjU5qcBn4LKM2tr'); } catch (e) { t.skip('minepoa unreachable or busy: ' + e.message); return; }
@@ -145,4 +199,6 @@ test('live read-only cross-check against minepoa.com (skipped offline or with PO
   const s = r.sinceCheckpoint;
   assert.equal(B.toMicros(r.current), B.toMicros(r.checkpoint.balance) + B.toMicros(s.finalIn) - B.toMicros(s.finalOut));
   assert.ok(B.toMicros(r.current) >= 0n);
+  const uniqueIds = new Set(r.txs.map(tx => tx.id));
+  assert.equal(uniqueIds.size, r.txs.length, 'live txs must be deduplicated by id');
 });

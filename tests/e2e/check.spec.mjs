@@ -90,20 +90,45 @@ test.describe('smoke: balance checker', () => {
     await expect(page.locator('#net-title')).toHaveText('The ledger is catching up');
   });
 
-  test('a pasted private key is refused, cleared and never sent', async ({ page, context }) => {
+  test('a pasted private key is refused, cleared and never sent (both #addr and #wtx)', async ({ page, context }) => {
     const log = await mockMinepoa(context);
     await page.goto(CHECK_URL);
     await expect(page.locator('#net-title')).toHaveText('Needs an internet connection');
-    const priv = K.generate(webcrypto).privkey;
+    const priv = 'Hma1Xd11hAUQk1wnk3nFZqqNX39t4AigABCQNEpWS7Nj'; // mixed-case base58 seed with uppercase letters
     await page.locator('#addr').fill(priv);
     await expect(page.locator('#addr-err')).toContainText('looks like a private key');
     await expect(page.locator('#addr')).toHaveValue('');
+    await page.locator('#wtx').fill(priv);
+    await expect(page.locator('#w-err')).toContainText('looks like a private key');
+    await expect(page.locator('#wtx')).toHaveValue('');
     expect(log.join('\n').includes(priv)).toBe(false);
     expect(log).toEqual([]);
   });
 
-  test('track a transaction by txid', async ({ page, context }) => {
-    await mockMinepoa(context);
+  test('switching addresses while a request is in-flight still loads the new address', async ({ page, context }) => {
+    const SECOND = K.generate(webcrypto).address;
+    await context.route('https://minepoa.com/**', async route => {
+      const url = route.request().url();
+      const json = body => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+      if (url.includes(ME)) {
+        await new Promise(r => setTimeout(r, 400));
+        return json({ address: ME, balance: '1.000000', balance_as_of: { checkpoint_height: 10 }, txs: [] });
+      }
+      if (url.includes(SECOND)) {
+        return json({ address: SECOND, balance: '42.000000', balance_as_of: { checkpoint_height: 10 }, txs: [] });
+      }
+      return json({ error: 'unknown' });
+    });
+    await page.goto(CHECK_URL + '#' + ME);
+    await page.locator('#addr').fill(SECOND);
+    await page.getByRole('button', { name: 'Check balance' }).click();
+    await expect(page.locator('#res-addr')).toHaveText(SECOND);
+    await expect(page.locator('#v-spendable')).toHaveText('42.000000 POA');
+  });
+
+  test('track a transaction by txid (including 503 busy not misclassified as notfound)', async ({ page, context }) => {
+    const state = {};
+    await mockMinepoa(context, state);
     await page.goto(CHECK_URL);
     await page.locator('#wtx').fill(ID_OUT);
     await page.getByRole('button', { name: 'Track' }).click();
@@ -111,6 +136,10 @@ test.describe('smoke: balance checker', () => {
     await page.locator('#wtx').fill('d'.repeat(64));
     await page.getByRole('button', { name: 'Track' }).click();
     await expect(page.locator('#wout .badge')).toHaveText('? Not found');
+    state.busy = true;
+    await page.locator('#wtx').fill('e'.repeat(64));
+    await page.getByRole('button', { name: 'Track' }).click();
+    await expect(page.locator('#wout .badge')).toHaveText('⏳ Catching up');
   });
 
   test('generator links to the checker with the new address in the fragment', async ({ page }) => {
@@ -126,13 +155,20 @@ test.describe('smoke: balance checker', () => {
     await expect(link).toHaveAttribute('href', new RegExp('#' + addr2 + '$'));
   });
 
-  test('layout: no horizontal overflow, tap targets', async ({ page, context }) => {
+  test('layout: no horizontal overflow, tap targets (including Pause/Refresh)', async ({ page, context }) => {
     await mockMinepoa(context);
     await page.goto(CHECK_URL + '#' + ME);
     await expect(page.locator('#v-spendable')).toHaveText('90.000000 POA');
-    const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth,
-      go: document.getElementById('go').getBoundingClientRect().height }));
+    const m = await page.evaluate(() => ({
+      sw: document.documentElement.scrollWidth,
+      vw: document.documentElement.clientWidth,
+      go: document.getElementById('go').getBoundingClientRect().height,
+      pause: document.getElementById('pause').getBoundingClientRect().height,
+      refresh: document.getElementById('refresh').getBoundingClientRect().height,
+    }));
     expect(m.sw).toBeLessThanOrEqual(m.vw);
     expect(m.go).toBeGreaterThanOrEqual(44);
+    expect(m.pause).toBeGreaterThanOrEqual(44);
+    expect(m.refresh).toBeGreaterThanOrEqual(44);
   });
 });

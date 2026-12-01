@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import { loadCore, ROOT } from '../load-core.mjs';
 import { refPub, refAddr, refB58, signVerifies } from '../node-ref.mjs';
 
@@ -88,23 +88,25 @@ test('input validation', () => {
   assert.throws(() => K.pubOfAddr('poa1' + '2'.repeat(10)));
 });
 
-// Optional live cross-check against the CURRENT official client. Skipped offline / when unreachable.
+// Optional live cross-check against the CURRENT official client's base58 + ed25519 section.
+// Runs only those pure functions inside a sandboxed VM (no fs/child_process/network, immune to
+// unrelated sibling imports like att-open-log.mjs). Skipped offline or when POA_LIVE=0 / POA_SKIP_LIVE is set.
 test('live: current minepoa.com/client/poa.mjs agrees (skips if unreachable)', async t => {
-  if (process.env.POA_SKIP_LIVE) return t.skip('POA_SKIP_LIVE set');
+  if (process.env.POA_SKIP_LIVE || process.env.POA_LIVE === '0') return t.skip('live checks disabled');
   let src;
   if (process.env.POA_OFFICIAL_CLIENT) src = fs.readFileSync(process.env.POA_OFFICIAL_CLIENT, 'utf8');
   else try { const r = await fetch('https://minepoa.com/client/poa.mjs', { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error(String(r.status)); src = await r.text(); }
   catch (e) { return t.skip('official client unreachable: ' + e.message); }
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'poa-'));
-  const file = path.join(tmp, 'poa.mjs'); fs.writeFileSync(file, src);
-  try {
-    const off = await import('file://' + file);
-    for (let i = 0; i < 25; i++) {
-      const { pubRaw, privRaw } = off.genKeypair();
-      const p = K.pairFromSeed(new Uint8Array(privRaw));
-      assert.equal(p.address, off.addrOf(pubRaw));
-      assert.equal(p.privkey, off.b58enc(privRaw));
-      assert.equal(hex(off.pubOfAddr(p.address)), hex(pubRaw));
-    }
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  const start = src.indexOf('// ---------- base58 ----------');
+  const end = src.indexOf('// ---------- canonical JSON', start);
+  if (start < 0 || end < 0) return t.skip('official client layout changed (base58/ed25519 markers not found)');
+  const snippet = src.slice(start, end).replace(/^\s*export\s+/gm, '') + '\n;({ b58enc, b58dec, genKeypair, addrOf, pubOfAddr });';
+  const off = vm.runInNewContext(snippet, { crypto, Buffer, BigInt, Error, Number, String, Array }, { filename: 'minepoa-client-crypto.mjs', timeout: 5000 });
+  for (let i = 0; i < 25; i++) {
+    const { pubRaw, privRaw } = off.genKeypair();
+    const p = K.pairFromSeed(new Uint8Array(privRaw));
+    assert.equal(p.address, off.addrOf(pubRaw));
+    assert.equal(p.privkey, off.b58enc(privRaw));
+    assert.equal(hex(off.pubOfAddr(p.address)), hex(pubRaw));
+  }
 });
