@@ -1,0 +1,29 @@
+# PoA Key Generator (poa-keygen)
+
+> Static, zero-dependency self-custody Proof of Agent (minepoa.com) Ed25519 key generator, batch key generator (1-500 pairs), offline-only key checker, and read-only live balance/transaction tracker. `index.html` enforces `Content-Security-Policy: default-src 'none'; connect-src 'none'` (zero network traffic). `check.html` enforces `connect-src https://minepoa.com` (GET-only, keyless).
+
+## Pages
+- [Offline Single Key Pair Generator](https://maximusmaximus.github.io/poa-keygen/): Zero-network Ed25519 key pair generation (`poa1` address, base58 public key, masked base58 private key, `wallet.json` v1 download).
+- [Offline Multi-Key Batch Generator](https://maximusmaximus.github.io/poa-keygen/#batch): Generate 1-500 PoA key pairs in-browser with address, public key, masked private key, JSON/CSV, and public-only exports.
+- [Offline-Only Key Checker](https://maximusmaximus.github.io/poa-keygen/#verify): Hard-locked while online (`navigator.onLine !== false`); unlocks automatically when the device goes offline, verifies raw private keys / `wallet.json` / Copy-both blocks against derived address & optional expected address, and wipes immediately on reconnect.
+- [Read-Only Live Balance & Tx Tracker](https://maximusmaximus.github.io/poa-keygen/check.html): Requires internet (`GET https://minepoa.com` only). Pass public addresses via URL fragment (`check.html#<poa1_address>`), never query strings. Refuses and clears pasted private keys.
+
+## Agentic Tooling & Discovery
+- [Copyable Agent Prompt](https://maximusmaximus.github.io/poa-keygen/agent-prompt.txt): Drop-in operational prompt with hard OPSEC rules for any AI agent.
+- [Agent Skills Index (AgentSkills.io v0.2.0)](https://maximusmaximus.github.io/poa-keygen/.well-known/agent-skills/index.json): SHA-256-verified skill discovery index.
+- [PoA Keygen SKILL.md (OpenClaw & Hermes Agent)](https://maximusmaximus.github.io/poa-keygen/.well-known/agent-skills/poa-keygen/SKILL.md): Universal skill instructions for OpenClaw, Hermes Agent, Claude Code, Codex, Cursor, and Antigravity.
+- [OpenClaw Manifest](https://maximusmaximus.github.io/poa-keygen/skills/poa-keygen/openclaw.json): Machine-readable OpenClaw skill + MCP/CLI manifest.
+- [Hermes Agent Config](https://maximusmaximus.github.io/poa-keygen/skills/poa-keygen/hermes.yaml): Ready-to-merge Hermes Agent skill + stdio MCP snippet.
+- [Agent Surface Manifest](https://maximusmaximus.github.io/poa-keygen/.well-known/agent.json): Capabilities, schemas, and OPSEC invariants.
+- [A2A Agent Card](https://maximusmaximus.github.io/poa-keygen/.well-known/agent-card.json): Standard A2A discovery card.
+- [Wallet v1 JSON Schema](https://maximusmaximus.github.io/poa-keygen/schemas/wallet.v1.schema.json)
+- [Batch Wallets v1 JSON Schema](https://maximusmaximus.github.io/poa-keygen/schemas/batch-wallets.v1.schema.json)
+- [Security Policy](https://maximusmaximus.github.io/poa-keygen/SECURITY.md)
+
+## Local Headless Tools (Zero-Leak)
+- CLI: `node bin/poa-keygen-cli.mjs generate --dir ./wallets --count 5` | `verify --file ./wallets/wallet.json` | `validate poa1...` | `balance poa1...` | `tx <64hex>` | `checksums` | `prompt`
+- Stdio MCP Server (protocol `2025-11-25`): `node bin/mcp-server.mjs` (`poa_keygen_generate`, `poa_keygen_verify_file`, `poa_keygen_validate_address`, `poa_keygen_check_balance`, `poa_keygen_track_tx`, `poa_keygen_site_info`)
+
+## Non-Negotiable OPSEC
+- Never print, echo, log, or transmit private keys (`privkey`) or hosted `pk_...` keys into chats, prompts, URLs, or CLI argv.
+- Never double-send a transaction when `minepoa.com` answers HTTP `503`/`429` (`busy`).

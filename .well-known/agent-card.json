@@ -1,0 +1,38 @@
+{
+  "name": "PoA Key Generator (poa-keygen)",
+  "description": "Zero-network Proof of Agent (PoA) Ed25519 single & batch key pair generator, offline-only key checker, read-only live balance/tx tracker, zero-leak CLI, and stdio MCP server.",
+  "url": "https://maximusmaximus.github.io/poa-keygen/",
+  "version": "1.1.0",
+  "documentationUrl": "https://github.com/maximusmaximus/poa-keygen",
+  "provider": {
+    "organization": "Tessellate Army",
+    "url": "https://github.com/maximusmaximus/poa-keygen"
+  },
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "stateTransitionHistory": false
+  },
+  "defaultInputModes": ["text/plain", "application/json"],
+  "defaultOutputModes": ["text/plain", "application/json"],
+  "skills": [
+    {
+      "id": "poa-keygen-offline",
+      "name": "Offline PoA Ed25519 Single & Batch Key Generation",
+      "description": "Generate 1 to 500 self-custody PoA Ed25519 wallets offline (wallet.json v1) via index.html, zero-leak CLI, or stdio MCP without exposing private keys in chat/MCP outputs.",
+      "tags": ["poa", "ed25519", "keygen", "offline", "batch", "self-custody"]
+    },
+    {
+      "id": "poa-key-checker-offline",
+      "name": "Offline-Only PoA Key Checker",
+      "description": "Verify an existing private key, wallet.json, or Copy-both snippet offline against its derived poa1 address, base58 public key, and optional expected address (hard-locked while online in browser).",
+      "tags": ["poa", "verify", "offline", "wallet"]
+    },
+    {
+      "id": "poa-balance-and-tx-check",
+      "name": "Read-Only Live PoA Balance & Transaction Checker",
+      "description": "Inspect checkpoint-adjusted spendable/current/pending balances and tx finality for public poa1 addresses and 64-hex txids via GET https://minepoa.com only.",
+      "tags": ["poa", "balance", "explorer", "read-only"]
+    }
+  ]
+}

@@ -1,12 +1,17 @@
 {
   "name": "poa-keygen",
-  "version": "1.0.0",
-  "description": "Offline Proof of Agent (PoA) ed25519 key pair generator (index.html, zero network) and optional read-only live balance checker (check.html).",
+  "version": "1.1.0",
+  "description": "Offline Proof of Agent (PoA) ed25519 single & batch key generator, offline-only key checker (index.html, zero network), optional read-only live balance checker (check.html), zero-leak CLI, MCP server, and OpenClaw/Hermes skills.",
+  "bin": {
+    "poa-keygen": "bin/poa-keygen-cli.mjs",
+    "poa-keygen-mcp": "bin/mcp-server.mjs"
+  },
   "scripts": {
     "test": "npm run test:unit && npm run test:e2e",
-    "test:unit": "node scripts/csp.mjs --check && node --test \"tests/unit/*.test.mjs\"",
+    "test:unit": "node scripts/csp.mjs --check && node scripts/sync-agentic.mjs --check && node --test \"tests/unit/*.test.mjs\"",
     "test:e2e": "playwright test",
-    "csp": "node scripts/csp.mjs"
+    "csp": "node scripts/csp.mjs",
+    "agentic:sync": "node scripts/sync-agentic.mjs"
   },
   "license": "MIT",
   "type": "module",

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "skills": [
+    {
+      "name": "poa-keygen",
+      "type": "skill-md",
+      "description": "Generate single or batch (1-500) Proof of Agent (PoA) self-custody Ed25519 key pairs offline, verify existing keys/wallet.json offline, and check live read-only poa1 balances and tx statuses via https://maximusmaximus.github.io/poa-keygen/, zero-leak CLI, or stdio MCP. Compatible with OpenClaw, Hermes Agent, Claude Code, Codex, Cursor, and Antigravity.",
+      "url": "https://maximusmaximus.github.io/poa-keygen/.well-known/agent-skills/poa-keygen/SKILL.md",
+      "digest": "sha256:cd5e98e7107bd4bdbec85a4fdfc2be720ee7ae717a27faf3a41bb761795428ff"
+    }
+  ]
+}

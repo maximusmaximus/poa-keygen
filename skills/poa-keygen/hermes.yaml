@@ -1,0 +1,36 @@
+# Hermes Agent integration manifest for poa-keygen
+# Install skill:
+#   mkdir -p ~/.hermes/skills/poa-keygen
+#   cp skills/poa-keygen/SKILL.md ~/.hermes/skills/poa-keygen/SKILL.md
+# Or merge the `mcp_servers` block below into ~/.hermes/config.yaml
+
+skill:
+  name: poa-keygen
+  path: skills/poa-keygen/SKILL.md
+  category: poa-keys
+  homepage: https://maximusmaximus.github.io/poa-keygen/
+  agent_prompt: agent-prompt.txt
+  zero_leak: true
+
+mcp_servers:
+  poa-keygen:
+    command: node
+    args:
+      - bin/mcp-server.mjs
+    transport: stdio
+
+cli:
+  entrypoint: bin/poa-keygen-cli.mjs
+  examples:
+    - "node bin/poa-keygen-cli.mjs generate --dir ~/.poa/wallets --count 1"
+    - "node bin/poa-keygen-cli.mjs generate --dir ~/.poa/wallets --count 10"
+    - "node bin/poa-keygen-cli.mjs verify --file ~/.poa/wallets/wallet.json"
+    - "node bin/poa-keygen-cli.mjs balance poa1..."
+    - "node bin/poa-keygen-cli.mjs tx <64-hex-txid>"
+
+opsec_rules:
+  - Never print, echo, or log privkey or pk_ secrets in chat, tool arguments, or URLs.
+  - Never pass raw private keys on CLI argv; always use --file or --stdin.
+  - Keep generated wallet files at chmod 0600 inside a chmod 0700 directory.
+  - Only instruct humans to use index.html#verify while their device is offline (navigator.onLine === false).
+  - Never advise double-sending a transfer when minepoa.com answers 503/429 (busy).

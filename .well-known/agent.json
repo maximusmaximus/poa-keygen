@@ -1,0 +1,64 @@
+{
+  "schema": "poa-keygen.agent.v1",
+  "name": "PoA Key Generator (poa-keygen)",
+  "url": "https://maximusmaximus.github.io/poa-keygen/",
+  "repository": "https://github.com/maximusmaximus/poa-keygen",
+  "description": "Offline Proof of Agent (minepoa.com) Ed25519 single & batch key pair generator, offline-only key checker, read-only live balance & tx tracker, zero-leak CLI, and stdio MCP server.",
+  "surface": {
+    "staticPages": {
+      "keygen": {
+        "url": "https://maximusmaximus.github.io/poa-keygen/",
+        "cspConnectSrc": "'none'",
+        "modes": ["#single", "#batch", "#verify"],
+        "batchRange": [1, 500],
+        "keyCheckerRequiresOffline": true
+      },
+      "balanceChecker": {
+        "url": "https://maximusmaximus.github.io/poa-keygen/check.html",
+        "cspConnectSrc": "https://minepoa.com",
+        "method": "GET",
+        "readOnly": true,
+        "keyless": true,
+        "addressTransport": "url-fragment-only"
+      }
+    },
+    "cli": {
+      "command": "node bin/poa-keygen-cli.mjs",
+      "zeroLeak": true,
+      "subcommands": ["generate", "verify", "validate", "balance", "tx", "checksums", "prompt"]
+    },
+    "mcp": {
+      "transport": "stdio",
+      "protocolVersion": "2025-11-25",
+      "command": "node",
+      "args": ["bin/mcp-server.mjs"],
+      "tools": [
+        "poa_keygen_generate",
+        "poa_keygen_verify_file",
+        "poa_keygen_validate_address",
+        "poa_keygen_check_balance",
+        "poa_keygen_track_tx",
+        "poa_keygen_site_info"
+      ]
+    },
+    "discovery": {
+      "llms": "https://maximusmaximus.github.io/poa-keygen/llms.txt",
+      "agentPrompt": "https://maximusmaximus.github.io/poa-keygen/agent-prompt.txt",
+      "agentSkills": "https://maximusmaximus.github.io/poa-keygen/.well-known/agent-skills/index.json",
+      "agentCard": "https://maximusmaximus.github.io/poa-keygen/.well-known/agent-card.json",
+      "openclaw": "https://maximusmaximus.github.io/poa-keygen/skills/poa-keygen/openclaw.json",
+      "hermes": "https://maximusmaximus.github.io/poa-keygen/skills/poa-keygen/hermes.yaml"
+    },
+    "schemas": {
+      "walletV1": "https://maximusmaximus.github.io/poa-keygen/schemas/wallet.v1.schema.json",
+      "batchWalletsV1": "https://maximusmaximus.github.io/poa-keygen/schemas/batch-wallets.v1.schema.json"
+    }
+  },
+  "safety": [
+    "Never print, echo, log, or transmit Ed25519 private keys or pk_ hosted keys in chats, prompts, URLs, or CLI argv",
+    "index.html enforces connect-src 'none' and makes zero network requests",
+    "Offline Key Checker (#verify) stays locked until navigator.onLine === false and wipes on reconnect",
+    "check.html is GET-only, keyless, and refuses/clears pasted private keys",
+    "Never treat HTTP 503/429 (busy) on a transaction lookup as not-found or failed"
+  ]
+}
